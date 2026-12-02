@@ -1,0 +1,1798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AutoHub</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%94%A7%3C/text%3E%3C/svg%3E">
+<script>
+/* Standalone storage layer: replaces Claude's db/user with browser localStorage. AI assistant is disabled. */
+(function(){
+var P='autohub:',mem={},subs=[];
+function rd(k){try{var v=localStorage.getItem(P+k);return v==null?null:JSON.parse(v)}catch(e){var m=mem[k];return m==null?null:JSON.parse(m)}}
+function wr(k,v){var s=JSON.stringify(v);try{localStorage.setItem(P+k,s)}catch(e){mem[k]=s}}
+function rm(k){try{localStorage.removeItem(P+k)}catch(e){}delete mem[k]}
+function keys(){var o={};try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf(P)===0)o[k.slice(P.length)]=1}}catch(e){}Object.keys(mem).forEach(function(k){o[k]=1});return Object.keys(o)}
+function notify(){subs.slice().forEach(function(f){try{f()}catch(e){console.error(e)}})}
+window.addEventListener('storage',function(e){if(e.key&&e.key.indexOf(P)===0)notify()});
+function docSnap(path){var v=rd(path);return {id:path.split('/').pop(),exists:v!==null,data:function(){return v}}}
+function doc(path){return {
+  get:function(){return Promise.resolve(docSnap(path))},
+  set:function(v){wr(path,v);setTimeout(notify,0);return Promise.resolve()},
+  delete:function(){rm(path);setTimeout(notify,0);return Promise.resolve()},
+  onSnapshot:function(ok){var last;function f(){var s=JSON.stringify(rd(path));if(s===last)return;last=s;ok(docSnap(path))}subs.push(f);setTimeout(function(){last=undefined;f()},0);return function(){subs=subs.filter(function(x){return x!==f})}}
+}}
+function collection(name){return {
+  doc:function(id){return doc(name+'/'+id)},
+  onSnapshot:function(ok){var last;function snap(){var ds=keys().filter(function(k){return k.indexOf(name+'/')===0&&k.slice(name.length+1).indexOf('/')<0}).sort().map(function(k){return docSnap(k)});return ds}
+    function f(){var ds=snap(),s=JSON.stringify(ds.map(function(d){return d.data()}));if(s===last)return;last=s;ok({docs:ds})}
+    subs.push(f);setTimeout(function(){last=undefined;f()},0);return function(){subs=subs.filter(function(x){return x!==f})}}
+}}
+var uid=rd('_uid');if(!uid){uid='u'+Math.random().toString(36).slice(2)+Date.now().toString(36);wr('_uid',uid)}
+var caps={db:{collection:collection,doc:doc},user:{id:function(){return Promise.resolve(uid)}},sample:null};
+window.claude={use:function(n){return Promise.resolve(caps[n]==null?null:caps[n])}};
+})();
+</script>
+
+<style>
+:root{--bg:#fff;--soft:#f3f7fb;--text:#1a1d24;--muted:#7a8090;--head:#0b3a5a;--accent:#0e7fc0;--line:#e3e8ee;--blue:#5aa9e6;--amber:#f4b400;--green:#2fb36b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{margin:0;padding:0;box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+body{background:var(--bg);color:var(--text)}
+body{--sw:220px;padding-left:var(--sw);transition:padding-left .2s}
+body.fold{--sw:64px}
+header{position:fixed;top:0;left:0;bottom:0;width:var(--sw);background:var(--head);padding:14px 10px;padding-top:calc(14px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:12px;overflow-y:auto;overflow-x:hidden;z-index:5;transition:width .2s,transform .2s}
+.brand{display:flex;align-items:center;justify-content:space-between;gap:6px;white-space:nowrap;padding:0 4px}
+.foldbtn{background:#1d557a;color:#d5e6f3;border:0;border-radius:8px;width:28px;height:28px;cursor:pointer;flex:none;font-size:16px}
+.sec{color:#7fa3bf;font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin:10px 8px 2px;white-space:nowrap}
+.ic{width:22px;text-align:center;flex:none;font-size:16px}
+body.fold .lb,body.fold .sec{display:none}
+body.fold .brand{flex-direction:column}
+body.fold .foldbtn{transform:rotate(180deg)}
+body.fold nav button{justify-content:center;padding:9px 0}
+#burger{display:none;position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:8px;z-index:6;background:var(--head);color:#fff;border:0;border-radius:8px;width:38px;height:38px;font-size:18px;cursor:pointer}
+#scrim{display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(10,30,50,.45);z-index:4}
+@media (max-width:760px){
+ body,body.fold{--sw:0px}
+ header,body.fold header{width:230px;transform:translateX(-100%)}
+ body.open header{transform:none}
+ body.open #scrim{display:block}
+ #burger{display:block}
+ body .view{padding-top:56px}
+ body.fold .lb,body.fold .sec{display:block}
+ body.fold nav button{justify-content:flex-start;padding:9px 10px}
+ body.fold .brand{flex-direction:row}
+ body.fold .foldbtn{transform:none}
+}
+header h1{color:#fff;font-size:18px}
+nav{display:flex;flex-direction:column;gap:3px}
+nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;color:#d5e6f3;border:0;padding:9px 10px;border-radius:8px;cursor:pointer;font-size:13px;white-space:nowrap}
+nav button:hover{background:#1d557a}
+nav button.active{background:var(--accent);color:#fff;font-weight:700}
+.view{display:none;padding:20px;max-width:1100px;margin:0 auto}
+.view.active{display:block}
+.stats{display:flex;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.stat{flex:1;min-width:110px;background:var(--soft);border-radius:10px;padding:12px;text-align:center}
+.num{font-size:24px;font-weight:700;color:var(--accent)}
+.label{font-size:11px;color:var(--muted)}
+.form{background:var(--soft);border-radius:10px;padding:14px;margin-bottom:18px;display:flex;gap:8px;flex-wrap:wrap}
+.form input,.add input{flex:1;min-width:140px;padding:9px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--text);font-size:13px}
+.cols{display:flex;gap:16px;flex-wrap:wrap}
+.col{flex:1;min-width:230px}
+.col h3,h2{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+.card{background:#fff;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:12px;margin-bottom:10px}
+.card.new{border-left-color:#e24c4c}.card.progress{border-left-color:var(--blue)}.card.waiting{border-left-color:var(--amber)}.card.done{border-left-color:var(--green)}
+.minicard{background:var(--soft);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:12px;display:flex;justify-content:space-between;gap:8px}
+.minicard span{color:var(--muted)}
+.modal{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(10,30,50,.5);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.modal.open{display:flex}
+.sheet{background:#fff;border-radius:14px;max-width:460px;width:100%;max-height:85vh;overflow:auto;padding:18px;position:relative}
+#specRoot,#custRoot{max-width:560px}
+#aiRoot{max-width:640px}
+.dw{position:relative;display:block}
+.dw input,.dw textarea{padding-right:40px!important}
+.mic{position:absolute;top:4px;right:4px;border:0;background:var(--soft);border-radius:8px;width:30px;height:30px;cursor:pointer;font-size:15px}
+.mic.on{background:#e24c4c;color:#fff}
+.fld{width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--text);font-size:13px;margin-bottom:8px}
+.row2{display:flex;gap:8px}
+.row2>*{flex:1;min-width:0}
+.chat{background:var(--soft);border-radius:10px;padding:10px;height:300px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.msg{max-width:80%;padding:8px 10px;border-radius:10px;font-size:13px;background:#fff;border:1px solid var(--line)}
+.msg.me{align-self:flex-end;background:var(--accent);color:#fff;border-color:var(--accent)}
+.msg small{display:block;font-size:10px;opacity:.7;margin-top:2px}
+.jobchip{font-size:11px;background:rgba(0,0,0,.1);border-radius:6px;padding:2px 6px;margin-bottom:4px;display:inline-block}
+.card h4{font-size:14px;margin-bottom:3px}
+.card p{font-size:12px;color:var(--muted)}
+.btn{background:var(--accent);color:#fff;border:0;padding:8px 14px;border-radius:8px;font-size:12px;cursor:pointer;margin-top:8px;margin-right:6px;font-weight:600}
+.btn.alt{background:var(--line);color:var(--text)}
+.btn.ok{background:var(--green)}
+.timers{display:flex;gap:18px;margin:8px 0;font-size:12px;color:var(--muted)}
+.timers b{display:block;font-size:16px;color:var(--text)}
+.det{border-top:1px solid var(--line);margin-top:10px;padding-top:8px;font-size:12px}
+.det h5{font-size:11px;color:var(--muted);text-transform:uppercase;margin:8px 0 4px}
+.det label{display:block;padding:2px 0}
+.tiles{display:flex;gap:6px;flex-wrap:wrap}
+.tile{width:44px;height:44px;border-radius:8px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:18px}
+.chip{display:inline-block;background:var(--soft);border-radius:12px;padding:3px 10px;margin:2px 4px 2px 0}
+.note{background:var(--soft);border-radius:8px;padding:8px;font-style:italic;margin-top:4px}
+.add{display:flex;gap:6px;margin-top:4px}
+.bar{height:14px;border-radius:7px;background:var(--accent);margin:4px 0 10px}
+.panel{background:var(--soft);border-radius:10px;padding:16px;margin-bottom:16px}
+.empty{color:var(--muted);font-size:13px;padding:10px 0}
+.small{font-size:11px;color:var(--muted);margin-top:10px}
+#login{position:fixed;inset:0;z-index:100;background:repeating-linear-gradient(135deg,rgba(255,255,255,.04) 0 14px,rgba(255,255,255,0) 14px 28px),linear-gradient(160deg,#0b3a5a 0%,#0e5f93 55%,#0e7fc0 100%);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto}
+#login.hide{display:none}
+#greet{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:50;width:300px;max-width:calc(100vw - 32px);background:#fff;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:14px;box-shadow:0 6px 20px rgba(11,58,90,.15);opacity:0;transform:translateY(16px);pointer-events:none;transition:opacity .3s,transform .3s}
+#greet.show{opacity:1;transform:none;pointer-events:auto}
+#greet .gh{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px}
+#greet .gx{background:none;border:0;cursor:pointer;font-size:14px;color:var(--muted)}
+#greetTx{font-size:14px;line-height:1.45}
+.lbox{background:#fff;border:1px solid var(--line);border-radius:14px;padding:28px;width:100%;max-width:380px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.lbox h1{color:var(--head);font-size:24px;text-align:center}
+.lbox .sub{text-align:center;color:var(--muted);font-size:13px;margin:4px 0 18px}
+.lbox label.lt{display:block;font-size:12px;font-weight:600;margin:12px 0 4px}
+.lbox input.li{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:14px}
+.lrow{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-top:12px}
+.lrow a{color:var(--accent);cursor:pointer}
+.lbox .btn{width:100%;margin:16px 0 0;padding:11px;font-size:14px}
+.mapb{width:38px;height:38px;border-radius:50%;border:none;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.22);font-size:19px;cursor:pointer;color:#0e5a73;line-height:1}
+.dpin{cursor:pointer}
+@media print{body>*:not(#invDoc){display:none!important}#invDoc{position:static!important;overflow:visible!important;height:auto!important}.nopr{display:none!important}}
+.lerr{color:#c0392b;font-size:12px;margin-top:10px;min-height:16px}
+.rhide{display:none!important}
+.who{margin-top:auto;color:#cfe3f2;font-size:12px;text-align:center;padding:4px 0}
+.lout{margin-top:0;background:transparent;border:1px solid rgba(255,255,255,.3);color:#fff;padding:9px;border-radius:8px;cursor:pointer;font-size:13px}
+</style>
+<style>
+/* clean and friendly look */
+:root{--bg:#f5f8fc;--line:#e6ecf3;--soft:#eef4fb}
+body{background:var(--bg);font-family:"Inter","Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+.card,.panel,.stat,.form{border-radius:14px;box-shadow:0 1px 2px rgba(16,42,67,.05),0 6px 18px rgba(16,42,67,.06)}
+.card{border:1px solid var(--line);border-left-width:5px}
+.stat{background:#fff;border:1px solid var(--line)}
+.panel{background:#fff;border:1px solid var(--line);padding:14px 16px;margin:0 0 14px}
+.btn{border-radius:999px;padding:8px 16px;transition:transform .08s,box-shadow .15s}
+.btn:hover{box-shadow:0 4px 12px rgba(14,127,192,.28);transform:translateY(-1px)}
+input,select,textarea{border-radius:10px}
+header{background:linear-gradient(180deg,#0e4a73,#0a2f4a)}
+.col h3{letter-spacing:.06em}
+.ph{margin:0 0 10px;font-size:13px;color:var(--head);letter-spacing:.06em;text-transform:uppercase}
+.calh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.calg{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cdow{font-size:10px;text-align:center;color:var(--muted);font-weight:700}
+.cd{position:relative;text-align:center;padding:9px 0;border-radius:10px;font-size:13px;cursor:pointer;background:var(--soft)}
+.cd:hover{background:#dcebf8}.cd.today{outline:2px solid var(--accent)}.cd.sel{background:var(--accent);color:#fff}
+.cd i{position:absolute;top:3px;right:5px;font-style:normal;font-size:9px;font-weight:700;background:#f4b400;color:#fff;border-radius:8px;padding:0 4px}
+.calday{margin-top:12px}.rem{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.rem.dn span:first-child{text-decoration:line-through;color:var(--muted)}.rem small{color:var(--muted)}
+.pill{font-style:normal;font-size:10px;font-weight:700;border-radius:999px;padding:2px 8px;color:#fff}
+.pill.late{background:#e5484d}.pill.now{background:#f4b400}.pill.soon{background:#5aa9e6}
+.pill.pu{background:#e5484d}.pill.pn{background:#f4b400}.pill.pl{background:#5aa9e6}
+.pt{font-weight:700}.pt.u{color:#e5484d}.pt.n{color:#c98a00}.pt.l{color:#2b7bbf}
+.prow{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.prb{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700;cursor:pointer}
+.prb.u{color:#e5484d}.prb.n{color:#c98a00}.prb.l{color:#2b7bbf}
+.prb.u.on{background:#e5484d;color:#fff;border-color:#e5484d}.prb.n.on{background:#f4b400;color:#fff;border-color:#f4b400}.prb.l.on{background:#5aa9e6;color:#fff;border-color:#5aa9e6}
+.asg{display:flex;gap:6px;margin-top:8px}.asg select{flex:1;min-width:0;padding:6px;font-size:12px}
+</style>
+<style>
+/* custom dropdowns */
+select:not(.dd-native){appearance:none;-webkit-appearance:none;background:#fff;border:1px solid #d5deea;border-radius:10px;padding:9px 12px}
+.dd{position:relative;display:block;width:100%;min-width:0}
+.dd-native{display:none!important}
+.dd-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;font:inherit;font-size:14px;color:#1f2937;background:#fff;border:1px solid #d5deea;border-radius:10px;padding:9px 12px;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.dd-btn:hover{border-color:#9fc4e0}
+.dd-btn:focus-visible,.dd-btn[aria-expanded=true]{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(14,127,192,.16)}
+.dd-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dd-btn.phd .dd-t{color:#8a94a3}
+.dd-btn::after{content:"";flex:none;width:7px;height:7px;border-right:2px solid #6b7a8c;border-bottom:2px solid #6b7a8c;transform:rotate(45deg) translateY(-2px);transition:transform .2s ease}
+.dd-btn[aria-expanded=true]::after{transform:rotate(225deg) translateY(-2px)}
+.dd-btn:disabled{opacity:.55;cursor:not-allowed}
+.asg .dd-btn{padding:7px 10px;font-size:13px}
+.dd-list{position:fixed;z-index:2147483000;box-sizing:border-box;background:#fff;border:1px solid #dbe4ee;border-radius:12px;padding:6px;box-shadow:0 12px 32px rgba(11,58,90,.16),0 2px 6px rgba(11,58,90,.08);max-height:280px;overflow:auto;opacity:0;transform:translateY(-6px) scale(.98);transform-origin:top;transition:opacity .18s ease,transform .2s cubic-bezier(.2,.8,.2,1);outline:0}
+.dd-list.up{transform:translateY(6px) scale(.98);transform-origin:bottom}
+.dd-list.open{opacity:1;transform:none}
+.dd-o{padding:8px 10px;border-radius:8px;font-size:14px;color:#1f2937;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
+.dd-o.act{background:#eef4fb}
+.dd-o.sel{background:#e3f0fa;color:#0b3a5a;font-weight:600}
+.dd-o.sel::after{content:"\2713";color:var(--accent)}
+.dd-o.phd{color:#8a94a3}.dd-o.dis{opacity:.4;cursor:not-allowed}
+</style>
+</head>
+<body>
+<div id="login"><div class="lbox" id="landBox"><h1>🔧 AutoHub</h1><div class="sub">Everything your workshop needs, in one place.</div><button class="btn" onclick="suShow('dir')">Find a mechanic</button><button class="btn alt" onclick="suShow()">Staff sign in</button></div><div class="lbox" id="liBox" style="display:none">
+  <h1>🔧 AutoHub</h1><div class="sub">Sign in to your workshop</div>
+  <label class="lt" for="lEmail">Email</label><input class="li" id="lEmail" type="email" placeholder="you@workshop.co.za" autocomplete="username" onkeydown="if(event.key==='Enter')doLogin()">
+  <label class="lt" for="lPass">Password</label><input class="li" id="lPass" type="password" placeholder="Your password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+  <div class="lrow"><label><input type="checkbox" id="lShow" onchange="document.getElementById('lPass').type=this.checked?'text':'password'"> Show password</label><a onclick="lForgot()">Forgot password?</a></div>
+  <div class="lrow"><label><input type="checkbox" id="lRem" checked> Remember me</label></div>
+  <div class="lerr" id="lErr"></div>
+  <button class="btn" id="lBtn" onclick="doLogin()">Sign in</button>
+  <div class="small" style="text-align:center">Joining a workshop as a mechanic? Use your invite.</div>
+  <div class="lrow" style="justify-content:center;gap:4px"><a onclick="suShow('mgr')">Create a manager account</a> · <a onclick="suShow('mech')">I have an invite</a></div>
+  <div class="lrow" style="justify-content:center;gap:4px;margin-top:8px"><a onclick="suShow('land')">Back to home</a></div>
+</div>
+<div class="lbox" id="dirBox" style="display:none;max-width:780px"><h1>🔧 AutoHub</h1><div class="sub">Find a friendly mechanic near you. No account needed.</div>
+<div style="position:relative;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:#cfe8f5;height:390px">
+<div id="dirMap" style="width:100%;height:100%"></div>
+<div style="position:absolute;top:10px;right:10px;width:min(250px,62%)"><input class="fld" id="dirQ" placeholder="🔍 Search town, name or service" oninput="dirSearch()" style="margin:0;border-radius:999px;padding:10px 16px;box-shadow:0 2px 10px rgba(0,0,0,.2);border:none"></div>
+<div id="dirCnt" style="position:absolute;top:12px;left:12px;background:#fff;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;color:#0e5a73;box-shadow:0 2px 8px rgba(0,0,0,.2)"></div>
+<div style="position:absolute;bottom:12px;right:12px;display:flex;flex-direction:column;gap:6px"><button class="mapb" onclick="dirZoom(.6)" aria-label="Zoom in">+</button><button class="mapb" onclick="dirZoom(1.6)" aria-label="Zoom out">−</button><button class="mapb" onclick="dirReset()" aria-label="Reset map" style="font-size:15px">↺</button></div>
+</div>
+<div id="dirList" style="margin-top:12px;max-height:230px;overflow:auto"></div>
+<div class="lrow" style="justify-content:center;margin-top:12px"><a onclick="suShow('land')">Back to home</a></div></div>
+<div class="lbox" id="mechBox" style="display:none">
+  <h1>🔧 AutoHub</h1><div class="sub">Create your mechanic account</div>
+  <label class="lt" for="mcName">Full name</label><input class="li" id="mcName" type="text" placeholder="Your full name" autocomplete="name">
+  <label class="lt" for="mcEmail">Email</label><input class="li" id="mcEmail" type="email" placeholder="you@example.com" autocomplete="email">
+  <label class="lt" for="mcPass">Password</label><input class="li" id="mcPass" type="password" placeholder="At least 8 characters" autocomplete="new-password">
+  <label class="lt" for="mcPass2">Confirm password</label><input class="li" id="mcPass2" type="password" placeholder="Repeat your password" autocomplete="new-password">
+  <div class="small" id="mcHint" style="margin-top:4px">You will enter your workshop invite code after you sign in.</div>
+  <div class="lerr" id="mcErr"></div>
+  <button class="btn" id="mcBtn" onclick="doMechSignup()">Create account</button>
+  <div class="lrow" style="justify-content:center;gap:4px">Already have an account? <a onclick="suShow('')">Sign in</a></div>
+</div>
+<div class="lbox" id="joinBox" style="display:none">
+  <h1>🔧 AutoHub</h1><div class="sub">Join your workshop</div>
+  <div class="small" style="margin-bottom:6px">Enter the invite code your manager gave you.</div>
+  <label class="lt" for="jnCode">Invite code</label><input class="li" id="jnCode" type="text" placeholder="e.g. JC-4821" style="text-transform:uppercase" onkeydown="if(event.key==='Enter')doJoin()">
+  <div class="lerr" id="jnErr"></div>
+  <button class="btn" onclick="doJoin()">Join workshop</button>
+  <div class="lrow" style="justify-content:center;gap:4px"><a onclick="closeJoin()">Not now</a> · <a onclick="leaveJoin()">Log out</a></div>
+</div>
+<div class="lbox" id="suBox" style="display:none">
+  <h1>🔧 AutoHub</h1><div class="sub">Create your manager account</div>
+  <label class="lt" for="suName">Full name</label><input class="li" id="suName" type="text" placeholder="Your full name" autocomplete="name" onkeydown="if(event.key==='Enter')doSignup()">
+  <label class="lt" for="suEmail">Email</label><input class="li" id="suEmail" type="email" placeholder="you@workshop.co.za" autocomplete="email" onkeydown="if(event.key==='Enter')doSignup()">
+  <label class="lt" for="suPass">Password</label><input class="li" id="suPass" type="password" placeholder="At least 8 characters" autocomplete="new-password" onkeydown="if(event.key==='Enter')doSignup()">
+  <label class="lt" for="suPass2">Confirm password</label><input class="li" id="suPass2" type="password" placeholder="Repeat your password" autocomplete="new-password" onkeydown="if(event.key==='Enter')doSignup()">
+  <div class="lerr" id="suErr"></div>
+  <button class="btn" id="suBtn" onclick="doSignup()">Create account</button>
+  <div class="lrow" style="justify-content:center;gap:4px">Already have an account? <a onclick="suShow('')">Sign in</a></div>
+</div></div>
+<div id="greet"><div class="gh"><span>✨ AI assistant</span><button class="gx" onclick="closeGreet()" aria-label="Close">✕</button></div><div id="greetTx"></div><button class="btn" style="margin-top:10px" onclick="greetOpen()">Open assistant</button></div>
+<button id="burger" onclick="toggleSide()">☰</button><div id="scrim" onclick="toggleSide()"></div>
+<header>
+  <div class="brand"><h1>🔧 <span class="lb">AutoHub</span></h1><button class="foldbtn" onclick="toggleSide()" title="Fold menu">‹</button></div>
+  <nav>
+    <div class="sec">Workshop</div><button class="active" data-t="Manager" onclick="show('manager',this)"><span class="ic">📋</span><span class="lb">Manager</span></button>
+    <button data-t="Job Cards" onclick="show('jobcards',this)"><span class="ic">🗂️</span><span class="lb">Job Cards</span></button>
+    <button data-t="Job Pool" onclick="show('pool',this)"><span class="ic">📥</span><span class="lb">Job Pool</span></button>
+    <button data-t="My Jobs" onclick="show('mine',this)"><span class="ic">🔧</span><span class="lb">My Jobs</span></button>
+    <div class="sec">Business</div><button data-t="Reports" onclick="show('reports',this)"><span class="ic">📊</span><span class="lb">Reports</span></button>
+    <button data-t="Billing" onclick="show('billing',this)"><span class="ic">💳</span><span class="lb">Billing</span></button>
+    <div class="sec">Vehicles and parts</div><button data-t="Vehicles" onclick="show('veh',this)"><span class="ic">🚗</span><span class="lb">Vehicles</span></button>
+    <button data-t="Parts" onclick="show('parts',this)"><span class="ic">🛒</span><span class="lb">Parts</span></button>
+    <div class="sec">Communication</div><button data-t="Specialists" onclick="show('spec',this)"><span class="ic">🛠</span><span class="lb">Specialists</span></button>
+    <button data-t="Customers" onclick="show('cust',this)"><span class="ic">💬</span><span class="lb">Customers</span></button><div class="sec">Assistant</div><button data-t="AI Assistant" onclick="show('ai',this)"><span class="ic">🤖</span><span class="lb">AI Assistant</span></button>
+<div class="sec">Admin</div><button data-t="Staff" onclick="show('staff',this)"><span class="ic">👥</span><span class="lb">Staff</span></button>
+  </nav>
+  <div class="who" id="who"></div>
+  <button class="lout" style="margin-bottom:6px" onclick="pwOpen()"><span class="ic">🔑</span> <span class="lb">Change password</span></button>
+  <button class="lout" onclick="doLogout()"><span class="ic">🚪</span> <span class="lb">Log out</span></button>
+</header>
+
+<div id="manager" class="view active">
+  <div class="stats" id="stats"></div>
+  <div class="panel" id="remBox"></div>
+  <div class="panel" id="calBox"></div>
+</div>
+
+<div id="jobcards" class="view">
+  <div class="form">
+    <span style="flex:1;font-size:13px;color:var(--muted);align-self:center">Create a full job card with customer, vehicle and job details.</span>
+    <button class="btn" style="margin:0" onclick="newCard()">+ New job card</button>
+  </div>
+  <div class="cols" id="board"></div>
+  <h2 style="margin-top:20px">Parts orders</h2>
+  <div id="mgrOrders"></div>
+</div>
+
+<div id="pool" class="view">
+  <h2>Unclaimed jobs</h2>
+  <div class="cols"><div class="col" id="poolList"></div></div>
+</div>
+
+<div id="mine" class="view">
+  <h2 id="myHead">My jobs</h2>
+  <div class="stats" id="mySummary"></div>
+  <h2 style="margin:4px 0 10px">My parts orders</h2>
+  <div id="myOrders" style="margin-bottom:14px"></div>
+  <div class="cols">
+    <div class="col" id="mineList" style="max-width:520px"></div>
+    <div class="col" style="max-width:280px"><h3>Completed</h3><div id="mineDone"></div></div>
+  </div>
+</div>
+
+<div id="parts" class="view">
+  <div id="partsRoot"></div>
+</div>
+
+<div id="billing" class="view"><div id="billRoot"></div></div>
+
+<div id="veh" class="view"><div id="vehBar"><input class="fld" id="vehSearch" placeholder="Search by registration, make, model, VIN or customer" oninput="renderVeh()"><details class="det" style="margin-bottom:10px"><summary style="cursor:pointer">Filters and sorting</summary><div class="row2" style="margin-top:8px"><select class="fld" id="fMake" onchange="renderVeh()"></select><input class="fld" id="fModel" placeholder="Model" oninput="renderVeh()"></div><div class="row2"><select class="fld" id="fCust" onchange="renderVeh()"></select><select class="fld" id="fMech" onchange="renderVeh()"></select></div><div class="row2"><input class="fld" id="fYearA" type="number" placeholder="Year from" oninput="renderVeh()"><input class="fld" id="fYearB" type="number" placeholder="Year to" oninput="renderVeh()"></div><div class="row2"><select class="fld" id="fType" onchange="renderVeh()"><option value="">Any service type</option><option>Service</option><option>Repair</option><option>Diagnostic</option><option>Warranty</option></select><input class="fld" id="fMin" type="number" placeholder="Minimum visits" oninput="renderVeh()"></div><div class="row2"><input class="fld" id="fOdoA" type="number" placeholder="Last odometer min (km)" oninput="renderVeh()"><input class="fld" id="fOdoB" type="number" placeholder="Last odometer max (km)" oninput="renderVeh()"></div><label style="font-size:11px;color:var(--muted)">Any visit between</label><div class="row2"><input class="fld" id="fFrom" type="date" onchange="renderVeh()"><input class="fld" id="fTo" type="date" onchange="renderVeh()"></div><div class="row2"><input class="fld" id="fIdle" type="number" placeholder="Not serviced in (months)" oninput="renderVeh()"><input class="fld" id="fPart" placeholder="Part used (name or number)" oninput="renderVeh()"></div><input class="fld" id="fWord" placeholder="Keyword in complaint, findings or work done" oninput="renderVeh()"><div class="row2"><select class="fld" id="fNType" onchange="renderVeh()"><option value="">Any maintenance type</option><option>Oil and filter service</option><option>Full service</option><option>Brake inspection</option><option>Timing belt replacement</option><option>Tyre rotation and alignment</option><option>Coolant flush</option><option>Gearbox service</option><option>Aircon service</option><option>Spark plugs</option></select><input class="fld" id="fDue" type="number" placeholder="Maintenance due within (days)" oninput="renderVeh()"></div><label style="display:block"><input type="checkbox" id="fOver" onchange="renderVeh()"> Maintenance overdue</label><label style="display:block"><input type="checkbox" id="fNext" onchange="renderVeh()"> Has a maintenance service scheduled</label><label style="display:block"><input type="checkbox" id="fDmg" onchange="renderVeh()"> Existing damage recorded</label><label style="font-size:11px;color:var(--muted)">Sort by</label><div class="row2"><select class="fld" id="fSort" onchange="renderVeh()"><option value="recent">Most recently serviced</option><option value="oldest">Longest since service</option><option value="visits">Most visits</option><option value="reg">Registration A to Z</option><option value="odo">Highest odometer</option><option value="year">Newest vehicle</option><option value="due">Maintenance due soonest</option></select><button class="btn alt" style="margin:0 0 8px" onclick="clearVehFilters()">Clear filters</button></div></details><p class="small" id="vehCount" style="margin:0 0 8px"></p></div><div id="vehRoot"></div></div>
+
+<div id="spec" class="view"><div id="specRoot"></div></div>
+
+<div id="cust" class="view"><div id="custRoot"></div></div>
+
+<div id="ai" class="view"><div id="aiRoot"></div></div>
+
+<div id="reports" class="view">
+  <div class="panel">
+    <h2>Average job time by mechanic</h2>
+    <div>Priya M. · 55m</div><div class="bar" style="width:55%"></div>
+    <div>Dave R. · 1h 12m</div><div class="bar" style="width:72%"></div>
+    <div>Sam T. · 1h 40m</div><div class="bar" style="width:100%"></div>
+  </div>
+  <div class="panel">
+    <h2>This week</h2>
+    <div class="stats" style="margin:0">
+      <div class="stat"><div class="num">34</div><div class="label">Jobs completed</div></div>
+      <div class="stat"><div class="num">6h</div><div class="label">Time waiting on parts</div></div>
+      <div class="stat"><div class="num">92%</div><div class="label">Customers notified</div></div>
+    </div>
+  </div>
+  <div id="repRoot"></div><p class="small">The top two panels use sample figures. Everything under "Live from your data" comes from the real records.</p>
+</div>
+
+<div id="staff" class="view"><div id="staffRoot"></div></div>
+
+<div id="roBanner" style="display:none;position:fixed;left:0;right:0;bottom:0;z-index:60;background:#fff3cd;color:#664d03;border-top:1px solid #ffe69c;padding:10px 14px;align-items:center;justify-content:space-between;gap:10px;font-size:13px"><span>You have not joined a workshop yet, so jobs, vehicles and staff data are hidden. Only the AI Assistant is available.</span><button class="btn" onclick="document.getElementById('login').classList.remove('hide');suShow('join')">Enter invite code</button></div>
+<div id="pwModal" class="modal" onclick="if(event.target===this)pwClose()"><div class="sheet" style="max-width:380px"><h4>Change password</h4><input class="fld" id="pwCur" type="password" placeholder="Current password" autocomplete="current-password"><input class="fld" id="pwNew" type="password" placeholder="New password (at least 8 characters)" autocomplete="new-password"><input class="fld" id="pwNew2" type="password" placeholder="Repeat new password" autocomplete="new-password"><div class="lerr" id="pwMsg"></div><button class="btn" onclick="pwSave()">Save new password</button><button class="btn alt" onclick="pwClose()">Cancel</button></div></div>
+<div id="invDoc" style="display:none;position:fixed;inset:0;z-index:9999;background:#fff;color:#111;overflow:auto"></div>
+<div id="modal" class="modal" onclick="if(event.target===this)closeJob()"><div class="sheet" id="sheet"></div></div>
+<script>
+function doLogin(){
+  var p=document.getElementById('lPass').value;
+  hashPw(p).then(function(h){lastHash=h;doLogin2()});
+}
+function doLogin2(){window.gName=null;
+  var e=document.getElementById('lEmail').value.trim(),p=document.getElementById('lPass').value,er=document.getElementById('lErr');
+  if(e.indexOf('@')<1){er.textContent='Enter a valid email address.';return}
+  if(!p){er.textContent='Enter your password.';return}
+  var u=findAcct(e);
+  if(!u||u.ph!==lastHash){er.textContent=(!u&&!dbReady&&window.claude&&window.claude.use)?'Still connecting. Try again in a moment.':'Email or password is incorrect.';return}
+  window.gName=u.name.split(' ')[0];
+  er.textContent='';
+  try{if(document.getElementById('lRem').checked)localStorage.setItem('jcEmail',e);else localStorage.removeItem('jcEmail')}catch(x){}
+  var b=document.getElementById('lBtn');b.textContent='Signing in...';b.disabled=true;
+  setTimeout(function(){document.getElementById('login').classList.add('hide');b.textContent='Sign in';b.disabled=false;document.getElementById('lPass').value='';window.scrollTo(0,0);enterApp(u);greet(e)},700);
+}
+function greetName(e){if(window.gName)return window.gName;var n=e.split('@')[0].split(/[._-]/)[0]||'';return n?n.charAt(0).toUpperCase()+n.slice(1).toLowerCase():'there'}
+function closeGreet(){var g=document.getElementById('greet');if(g)g.classList.remove('show')}
+function greetOpen(){closeGreet();var b=document.querySelector('nav button[data-t="AI Assistant"]');if(b)show('ai',b)}
+function greet(email){
+  var n=greetName(email),h=new Date().getHours(),g=h<12?'Good morning':h<18?'Good afternoon':'Good evening';
+  var un=jobs.filter(function(j){return j.status==='new'}).length,mine=jobs.filter(function(j){return j.mech===ME&&j.status!=='done'}).length,od=0;
+  Object.keys(vehDocs).forEach(function(k){var d=vehDocs[k];if(d.nextSvc&&d.nextSvc.due<today())od++});
+  var oi=invs.filter(function(v){return ist(v)==='Overdue'}).length,parts=[];
+  if(un)parts.push(un+' unclaimed job'+(un>1?'s':''));
+  if(mine)parts.push(mine+' active job'+(mine>1?'s':'')+' of yours');
+  if(od)parts.push(od+' vehicle'+(od>1?'s':'')+' overdue for maintenance');
+  if(oi)parts.push(oi+' overdue invoice'+(oi>1?'s':''));
+  var box=document.getElementById('greet'),tx=document.getElementById('greetTx');
+  var pt=prTasks();
+  tx.innerHTML=colorTasks(g+', '+n+'. '+(parts.length?'Today: '+parts.join(', ')+'.':'Nothing urgent right now.')+(pt.length?' Tasks: '+pt.map(prMark).join(', ')+'.':''));
+  box.classList.add('show');
+  clearTimeout(window.gT);window.gT=setTimeout(closeGreet,30000);
+  if(!aiSample)return;
+  var p='You are the AI assistant in a workshop job card app. Greet '+n+' for '+g.toLowerCase().replace('good ','this ')+' in two or three short, warm sentences. Plain language, no emoji, no markdown. Mention only what matters from these facts: '+(parts.length?parts.join('; '):'nothing urgent')+(pt.length?'; priority tasks: '+pt.map(prFact).join('; '):'')+'. '+PRN+' Do not invent anything.';
+  aiSample(p,{cache:false,onText:function(o){if(o&&o.text)tx.innerHTML=colorTasks(o.text)}}).then(function(r){if(r&&r.text)tx.innerHTML=colorTasks(r.text)}).catch(function(){});
+}
+var TOWNS={'Johannesburg':[-26.2,28.05],'Pretoria':[-25.75,28.19],'Soweto':[-26.27,27.86],'Sandton':[-26.11,28.06],'Midrand':[-25.99,28.13],'Centurion':[-25.86,28.19],'Benoni':[-26.19,28.32],'Roodepoort':[-26.16,27.87],'Krugersdorp':[-26.1,27.77],'Vereeniging':[-26.67,27.93],'Cape Town':[-33.92,18.42],'Durban':[-29.86,31.02],'Gqeberha':[-33.96,25.6],'East London':[-33.02,27.91],'Bloemfontein':[-29.12,26.21],'Polokwane':[-23.9,29.45],'Mbombela':[-25.47,30.97],'Kimberley':[-28.74,24.77],'Rustenburg':[-25.67,27.24],'Pietermaritzburg':[-29.6,30.38],'George':[-33.96,22.46],'Upington':[-28.45,21.26],'Richards Bay':[-28.78,32.04],'Welkom':[-27.98,26.73],'Potchefstroom':[-26.72,27.1],'eMalahleni':[-25.87,29.23]};
+var BW=480,BH=418,BX=-10,BY=-12,dv={x:BX,y:BY,w:BW,h:BH},dirSel=null,dirMoved=false,dirCl=[],dsx=null;
+function tpt(t){var c=TOWNS[t];return c?{x:(c[1]-16.3)*27.4,y:(-22-c[0])*30.8}:null}
+function mpoly(a){return 'M'+a.map(function(p){return ((p[0]-16.3)*27.4).toFixed(1)+','+((-22-p[1])*30.8).toFixed(1)}).join('L')+'Z'}
+var SA_PATH=mpoly([[16.5,-28.6],[17.2,-28.4],[18.5,-28.9],[19.9,-28.4],[20.0,-24.8],[20.7,-25.8],[22.0,-25.6],[23.5,-25.6],[25.2,-25.7],[26.4,-24.6],[27.1,-23.7],[28.0,-22.9],[29.4,-22.2],[31.0,-22.3],[31.3,-23.6],[31.9,-24.5],[32.0,-25.9],[32.9,-26.85],[32.5,-28.4],[31.3,-29.4],[30.3,-30.8],[29.0,-32.0],[27.9,-33.0],[26.0,-33.7],[25.6,-34.0],[24.0,-34.1],[22.0,-34.1],[20.0,-34.8],[19.0,-34.4],[18.5,-34.35],[18.4,-33.9],[18.0,-32.8],[17.9,-31.5],[17.2,-30.4]]);
+var LES_PATH=mpoly([[27.0,-29.4],[28.5,-28.6],[29.4,-29.2],[29.2,-29.9],[28.5,-30.6],[27.5,-30.5],[26.8,-29.9]]);
+var SWZ_PATH=mpoly([[30.8,-25.8],[32.0,-25.9],[32.1,-27.0],[31.0,-27.3],[30.8,-26.5]]);
+function dirData(){var out=[];accts.forEach(function(m){if(m.role==='manager'&&m.prof&&m.prof.listed&&m.prof.wname){var ms=accts.filter(function(a){return a.role==='mechanic'&&a.workshop&&a.workshop.toLowerCase()===m.email.toLowerCase()}).map(function(a){return a.name});out.push({id:out.length,w:m.prof.wname,city:m.prof.city||'',phone:m.prof.phone||'',svc:m.prof.svc||'',mech:ms})}});return out}
+function dirFiltered(){var q=((document.getElementById('dirQ')||{}).value||'').toLowerCase().trim();return dirData().filter(function(d){return !q||(d.w+' '+d.city+' '+d.svc+' '+d.mech.join(' ')).toLowerCase().indexOf(q)>-1})}
+function setView(cx,cy,w){w=Math.max(BW*0.06,Math.min(BW,w));var h=w*BH/BW;dv={x:Math.max(BX,Math.min(BX+BW-w,cx-w/2)),y:Math.max(BY,Math.min(BY+BH-h,cy-h/2)),w:w,h:h}}
+function dirZoom(f){setView(dv.x+dv.w/2,dv.y+dv.h/2,dv.w*f);renderDir()}
+function dirReset(){dv={x:BX,y:BY,w:BW,h:BH};dirSel=null;var q=document.getElementById('dirQ');if(q)q.value='';renderDir()}
+function dirFit(){
+  var pts=dirFiltered().map(function(d){return tpt(d.city)}).filter(function(p){return p});
+  if(!pts.length){dv={x:BX,y:BY,w:BW,h:BH};return}
+  var xs=pts.map(function(p){return p.x}),ys=pts.map(function(p){return p.y}),x0=Math.min.apply(0,xs),x1=Math.max.apply(0,xs),y0=Math.min.apply(0,ys),y1=Math.max.apply(0,ys);
+  setView((x0+x1)/2,(y0+y1)/2,Math.max(BW*0.2,(x1-x0)*1.8,(y1-y0)*BW/BH*1.8));
+}
+function dirSearch(){dirSel=null;dirFit();renderDir()}
+function dirPin(i){
+  if(dirMoved)return;var c=dirCl[i];if(!c)return;
+  if(c.towns.length>1&&dv.w>BW*0.1){
+    var pts=c.towns.map(tpt),xs=pts.map(function(p){return p.x}),ys=pts.map(function(p){return p.y}),x0=Math.min.apply(0,xs),x1=Math.max.apply(0,xs),y0=Math.min.apply(0,ys),y1=Math.max.apply(0,ys);
+    setView((x0+x1)/2,(y0+y1)/2,Math.max(BW*0.08,(x1-x0)*2.6,(y1-y0)*BW/BH*2.6));dirSel=null;
+  }else dirSel=c.ws.map(function(d){return d.id});
+  renderDir();
+}
+function dirDown(e){
+  var sv=document.getElementById('dirSvg');if(!sv)return;var r=sv.getBoundingClientRect();
+  dsx={sx:e.clientX,sy:e.clientY,x:dv.x,y:dv.y,sc:Math.min(r.width/dv.w,r.height/dv.h)};dirMoved=false;
+  document.addEventListener('pointermove',dirMove);document.addEventListener('pointerup',dirUp);
+}
+function dirMove(e){
+  if(!dsx)return;var dx=e.clientX-dsx.sx,dy=e.clientY-dsx.sy;
+  if(Math.abs(dx)+Math.abs(dy)>6)dirMoved=true;if(!dirMoved)return;
+  dv.x=Math.max(BX,Math.min(BX+BW-dv.w,dsx.x-dx/dsx.sc));dv.y=Math.max(BY,Math.min(BY+BH-dv.h,dsx.y-dy/dsx.sc));
+  var sv=document.getElementById('dirSvg');if(sv)sv.setAttribute('viewBox',dv.x+' '+dv.y+' '+dv.w+' '+dv.h);
+}
+function dirUp(){dsx=null;document.removeEventListener('pointermove',dirMove);document.removeEventListener('pointerup',dirUp)}
+function dirWheel(e){e.preventDefault();dirZoom(e.deltaY>0?1.25:0.8)}
+function renderDir(){
+  var map=document.getElementById('dirMap'),el=document.getElementById('dirList');if(!map||!el)return;
+  if(!dbReady){el.innerHTML='<div class="empty">Loading workshops...</div>';return}
+  var all=dirFiltered(),k=dv.w/BW*1.3,tw={},cl=[];
+  document.getElementById('dirCnt').textContent='\ud83d\udccd '+all.length+' workshop'+(all.length===1?'':'s');
+  all.forEach(function(d){var p=tpt(d.city);if(!p)return;(tw[d.city]=tw[d.city]||{x:p.x,y:p.y,ws:[]}).ws.push(d)});
+  Object.keys(tw).forEach(function(n){var t=tw[n],hit=null;
+    for(var i=0;i<cl.length;i++){if(Math.hypot(cl[i].x-t.x,cl[i].y-t.y)<24*dv.w/BW){hit=cl[i];break}}
+    if(hit){hit.x=(hit.x*hit.towns.length+t.x)/(hit.towns.length+1);hit.y=(hit.y*hit.towns.length+t.y)/(hit.towns.length+1);hit.towns.push(n);hit.ws=hit.ws.concat(t.ws)}
+    else cl.push({x:t.x,y:t.y,towns:[n],ws:t.ws.slice()})});
+  dirCl=cl;
+  var pins=cl.map(function(c,i){
+    var on=dirSel&&c.ws.some(function(d){return dirSel.indexOf(d.id)>-1}),col=on?'#ef6c00':'#0e7490',g;
+    if(c.towns.length>1)g='<circle r="17" fill="#f59e0b" stroke="#fff" stroke-width="3"/><text y="5" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">'+c.ws.length+'</text>';
+    else g='<path d="M0,0 C-9,-11 -12,-16 -12,-22 A12,12 0 1 1 12,-22 C12,-16 9,-11 0,0Z" fill="'+col+'" stroke="#fff" stroke-width="2.5"/><circle cy="-22" r="6" fill="#fff"/>'+(c.ws.length>1?'<text y="-18" text-anchor="middle" font-size="9" font-weight="700" fill="'+col+'">'+c.ws.length+'</text>':'');
+    var lab=c.towns.length>1?c.ws.length+' workshops':c.towns[0];
+    return '<g class="dpin" transform="translate('+c.x.toFixed(1)+','+(c.towns.length>1?c.y-14*k:c.y).toFixed(1)+') scale('+k.toFixed(3)+')" onclick="dirPin('+i+')">'+g+'<text y="'+(c.towns.length>1?32:15)+'" text-anchor="middle" font-size="11" font-weight="600" fill="#1d4f60" style="paint-order:stroke" stroke="#fff" stroke-width="3.5">'+esc(lab)+'</text></g>';
+  }).join('');
+  map.innerHTML='<svg id="dirSvg" viewBox="'+dv.x+' '+dv.y+' '+dv.w+' '+dv.h+'" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" style="touch-action:none;display:block" onpointerdown="dirDown(event)" onwheel="dirWheel(event)">'
+   +'<rect x="-200" y="-200" width="900" height="900" fill="#cfe8f5"/>'
+   +'<path d="'+SA_PATH+'" fill="#e4efcf" stroke="#a9c58a" stroke-width="3" stroke-linejoin="round"/>'
+   +'<path d="'+SWZ_PATH+'" fill="#f3ead2" stroke="#d8c9a0" stroke-width="2"/><path d="'+LES_PATH+'" fill="#f3ead2" stroke="#d8c9a0" stroke-width="2"/>'
+   +'<text x="392" y="318" font-size="13" font-style="italic" fill="#7fb2cf">Indian Ocean</text><text x="-2" y="300" font-size="13" font-style="italic" fill="#7fb2cf">Atlantic Ocean</text>'
+   +'<text x="172" y="190" font-size="15" font-weight="600" fill="#b6cc95" text-anchor="middle">South Africa</text>'
+   +pins+'</svg>';
+  var shown=dirSel?all.filter(function(d){return dirSel.indexOf(d.id)>-1}):all;
+  el.innerHTML=(dirSel?'<div class="small" style="margin-bottom:6px">Showing '+shown.length+' near this pin. <a onclick="dirSel=null;renderDir()">Show all</a></div>':'')
+   +shown.map(function(d){return '<div class="card"><b>'+esc(d.w)+'</b>'+(d.city?'<div class="small">\ud83d\udccd '+esc(d.city)+'</div>':'')+(d.svc?'<div class="small">'+esc(d.svc)+'</div>':'')+(d.phone?'<div class="small">\ud83d\udcde <a href="tel:'+esc(d.phone.replace(/[^+\d]/g,''))+'">'+esc(d.phone)+'</a></div>':'')+'<div class="small" style="margin-top:4px">Mechanics ('+d.mech.length+'): '+(d.mech.length?esc(d.mech.join(', ')):'none listed yet')+'</div></div>'}).join('')||'<div class="empty">No workshops found. Try a different search.</div>';
+}
+function townSel(c){return '<select class="fld" id="pfCity"><option value="">Choose your town (shown on the map)</option>'+Object.keys(TOWNS).sort().map(function(n){return '<option value="'+esc(n)+'"'+(n===c?' selected':'')+'>'+esc(n)+'</option>'}).join('')+'</select>'}
+function profPanel(m){var p=m.prof||{};return '<div class="panel"><h2>Public listing</h2><p class="small">Customers can find your workshop on the sign-in page without an account.</p><input class="fld" id="pfName" placeholder="Workshop name" value="'+esc(p.wname||'')+'">'+townSel(p.city)+'<input class="fld" id="pfPhone" placeholder="Phone number" value="'+esc(p.phone||'')+'"><input class="fld" id="pfSvc" placeholder="Services, e.g. Servicing, Brakes, Diagnostics" value="'+esc(p.svc||'')+'"><label class="small" style="display:block;margin-bottom:8px"><input type="checkbox" id="pfOn"'+(p.listed?' checked':'')+'> Show my workshop in the public directory</label><button class="btn" onclick="saveProf()">Save listing</button><div class="lerr" id="pfMsg"></div></div>'}
+function saveProf(){
+  var m=editAcct(curUser.email),g=function(i){return document.getElementById(i).value.trim()},msg=document.getElementById('pfMsg');if(!m)return;
+  var on=document.getElementById('pfOn').checked,n=g('pfName');
+  if(on&&!n){msg.textContent='Enter a workshop name to be listed.';return}
+  if(on&&!g('pfCity')){msg.textContent='Choose your town so customers can find you on the map.';return}
+  m.prof={wname:n,city:g('pfCity'),phone:g('pfPhone'),svc:g('pfSvc'),listed:on};
+  putAcct(m);msg.style.color='var(--head)';msg.textContent=on?'Saved. Your workshop is now listed.':'Saved. Your workshop is not listed.';
+}
+function suShow(which){
+  document.getElementById('liBox').style.display=which?'none':'';
+  document.getElementById('landBox').style.display=which==='land'?'':'none';
+  document.getElementById('suBox').style.display=which==='mgr'?'':'none';
+  document.getElementById('mechBox').style.display=which==='mech'?'':'none';
+  document.getElementById('joinBox').style.display=which==='join'?'':'none';
+  document.getElementById('dirBox').style.display=which==='dir'?'':'none';
+  if(which==='dir')renderDir();
+  document.getElementById('lErr').textContent='';document.getElementById('suErr').textContent='';document.getElementById('mcErr').textContent='';
+}
+function findInvite(m,code){code=(code||'').trim().toUpperCase();var i=(m.invites||[]).find(function(x){return x.code===code});if(!i)return null;if(Date.now()>i.exp)return 'expired';return i}
+function findLinkTok(tok){for(var i=0;i<accts.length;i++){var a=accts[i];if(a.role==='manager'){for(var j=0;j<(a.links||[]).length;j++)if(a.links[j].tok===tok)return {mgr:a,link:a.links[j]}}}return null}
+function doMechSignup(){
+  var nm=document.getElementById('mcName').value.trim(),e=document.getElementById('mcEmail').value.trim(),p=document.getElementById('mcPass').value,c=document.getElementById('mcPass2').value,er=document.getElementById('mcErr');
+  if(!nm){er.textContent='Enter your full name.';return}
+  if(e.indexOf('@')<1){er.textContent='Enter a valid email address.';return}
+  if(p.length<8){er.textContent='Password must be at least 8 characters.';return}
+  if(p!==c){er.textContent='Passwords do not match.';return}
+  if(findAcct(e)){er.textContent='An account with this email already exists.';return}
+  var mgr=null,pl=window._pendingLink;
+  if(pl){
+    if(pl.link.exp<=Date.now()){er.textContent='This invite link has expired. Ask your manager for a new one.';return}
+    if(pl.link.email&&pl.link.email.toLowerCase()!==e.toLowerCase()){er.textContent='This invite was sent to a different email address.';return}
+    mgr=pl.mgr;
+  }
+  er.textContent='';
+  var nu={name:nm,email:e,ph:'',role:'mechanic',workshop:mgr?mgr.email:''};accts.push(nu);hashPw(p).then(function(h){nu.ph=h;saveAcct(nu)});
+  var b=document.getElementById('mcBtn');b.textContent='Joining...';b.disabled=true;
+  setTimeout(function(){window.gName=nm.split(' ')[0];document.getElementById('login').classList.add('hide');b.textContent='Create account';b.disabled=false;['mcName','mcEmail','mcPass','mcPass2'].forEach(function(i){document.getElementById(i).value=''});window._pendingLink=null;suShow('');window.scrollTo(0,0);enterApp(nu);greet(e)},800);
+}
+function doJoin(){
+  var code=document.getElementById('jnCode').value.trim().toUpperCase(),er=document.getElementById('jnErr');
+  if(!code){er.textContent='Enter your invite code.';return}
+  if(!curUser){er.textContent='Please sign in again.';return}
+  var mgr=null,expired=false;
+  for(var i=0;i<accts.length;i++){if(accts[i].role==='manager'){var inv=findInvite(accts[i],code);if(inv==='expired')expired=true;else if(inv){mgr=accts[i];break}}}
+  if(!mgr){er.textContent=expired?'That code has expired. Ask your manager for a new one.':'That invite code is not valid.';return}
+  var a=editAcct(curUser.email);if(!a){er.textContent='Account not found.';return}
+  a.workshop=mgr.email;putAcct(a);
+  er.textContent='';document.getElementById('jnCode').value='';
+  document.getElementById('login').classList.add('hide');suShow('');window.scrollTo(0,0);
+  enterApp(a);greet(a.email);
+}
+function leaveJoin(){document.getElementById('jnCode').value='';document.getElementById('jnErr').textContent='';doLogout();suShow('')}
+try{var _tk=new URLSearchParams(location.search).get('invite');if(_tk)window._inviteTokWait=_tk}catch(x){}
+function doSignup(){
+  var nm=document.getElementById('suName').value.trim(),e=document.getElementById('suEmail').value.trim(),p=document.getElementById('suPass').value,c=document.getElementById('suPass2').value,er=document.getElementById('suErr');
+  if(!nm){er.textContent='Enter your full name.';return}
+  if(e.indexOf('@')<1){er.textContent='Enter a valid email address.';return}
+  if(p.length<8){er.textContent='Password must be at least 8 characters.';return}
+  if(p!==c){er.textContent='Passwords do not match.';return}
+  if(findAcct(e)){er.textContent='An account with this email already exists.';return}
+  var nu={name:nm,email:e,ph:'',role:'manager',invites:[],links:[]};accts.push(nu);hashPw(p).then(function(h){nu.ph=h;saveAcct(nu)});
+  er.textContent='';
+  var b=document.getElementById('suBtn');b.textContent='Creating account...';b.disabled=true;
+  setTimeout(function(){window.gName=nm.split(' ')[0];document.getElementById('login').classList.add('hide');b.textContent='Create account';b.disabled=false;['suName','suEmail','suPass','suPass2'].forEach(function(i){document.getElementById(i).value=''});suShow(false);window.scrollTo(0,0);enterApp(nu);greet(e)},800);
+}
+var accts=[],curUser=null,dbReady=false,lastHash='';
+function hashPw(p){
+  try{if(window.crypto&&crypto.subtle){return crypto.subtle.digest('SHA-256',new TextEncoder().encode('jobcard:'+p)).then(function(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return ('0'+x.toString(16)).slice(-2)}).join('')})}}catch(x){}
+  return Promise.resolve('p:'+p);
+}
+function akey(e){return e.toLowerCase().replace(/[^a-z0-9]/g,'_')}
+function saveAcct(a){if(!db)return;try{var r=db.doc('accounts/'+akey(a.email)).set(a);if(r&&r.catch)r.catch(function(x){console.error(x)})}catch(x){console.error(x)}}
+function delAcct(e){if(!db)return;try{var r=db.doc('accounts/'+akey(e)).delete();if(r&&r.catch)r.catch(function(x){console.error(x)})}catch(x){console.error(x)}}
+var MECH_TABS=['Job Pool','My Jobs','Vehicles','Parts','Specialists','AI Assistant'];
+var MGR_TABS=['Manager','Job Cards','Job Pool','Reports','Billing','Vehicles','Parts','Customers','Staff','AI Assistant'];
+function findAcct(e){e=e.toLowerCase();for(var i=0;i<accts.length;i++)if(accts[i].email.toLowerCase()===e)return accts[i];return null}
+function tabsFor(u){if(RO)return ['AI Assistant'];if(u.role==='manager')return MGR_TABS;return Array.isArray(u.perms)?MECH_TABS.filter(function(t){return u.perms.indexOf(t)>-1}):MECH_TABS}
+function applyNav(u){
+  var ok=tabsFor(u),first=null;
+  document.querySelectorAll('nav button').forEach(function(b){var s=ok.indexOf(b.getAttribute('data-t'))>=0;b.classList.toggle('rhide',!s);if(s&&!first)first=b});
+  document.querySelectorAll('nav .sec').forEach(function(s){var el=s.nextElementSibling,any=false;while(el&&!el.classList.contains('sec')){if(el.tagName==='BUTTON'&&!el.classList.contains('rhide'))any=true;el=el.nextElementSibling}s.classList.toggle('rhide',!any)});
+  return first;
+}
+function permRefresh(){
+  var first=applyNav(curUser),act=document.querySelector('nav button.active');
+  if(first&&(!act||act.classList.contains('rhide')))first.click();
+}
+function enterApp(u){
+  curUser=u;
+  RO=u.role==='mechanic'&&!u.workshop;var rb=document.getElementById('roBanner');if(rb)rb.style.display=RO?'flex':'none';loadAiChat();
+  var first=applyNav(u);
+  ME=u.role==='manager'?'Dave R.':u.name;
+  var mh=document.getElementById('myHead');if(mh)mh.textContent=ME+' \u00b7 my jobs';
+  document.getElementById('who').textContent=u.name+' \u00b7 '+(u.role==='manager'?'Manager':'Mechanic');
+  startWs(u);
+  if(first)first.click();
+}
+function tempPass(){var c='abcdefghjkmnpqrstuvwxyz23456789',s='';for(var i=0;i<8;i++)s+=c.charAt(Math.floor(Math.random()*c.length));return s}
+function fmtLeft(ms){if(ms<=0)return 'expired';var m=Math.ceil(ms/60000);if(m<60)return m+' min left';return Math.floor(m/60)+' h '+(m%60)+' min left'}
+function renderStaff(){
+  var el=document.getElementById('staffRoot');
+  if(!el||!curUser)return;
+  var mgr=findAcct(curUser.email)||curUser;
+  var mech=accts.filter(function(a){return a.role==='mechanic'&&a.workshop&&a.workshop.toLowerCase()===mgr.email.toLowerCase()});
+  var list=mech.map(function(a){var pm=Array.isArray(a.perms)?a.perms:MECH_TABS,e=esc(a.email);return '<div class="card"><b>'+esc(a.name)+'</b><div class="small" style="margin:2px 0 6px">'+e+'</div><div class="small" style="margin-bottom:4px">Can use:</div><div style="display:flex;flex-wrap:wrap;gap:4px 12px;margin-bottom:8px">'+MECH_TABS.map(function(t){return '<label class="small" style="white-space:nowrap"><input type="checkbox"'+(pm.indexOf(t)>-1?' checked':'')+' onchange="setPerm(\''+e+'\',\''+t+'\',this.checked)"> '+t+'</label>'}).join('')+'</div><button class="btn alt" onclick="removeMech(\''+e+'\')">Remove</button></div>'}).join('')||'<div class="empty">No mechanics have joined yet.</div>';
+  var codes=(mgr.invites||[]).filter(function(c){return Date.now()<c.exp}).map(function(c){return '<div class="card"><b style="letter-spacing:1px">'+esc(c.code)+'</b><div class="small">'+fmtLeft(c.exp-Date.now())+'</div></div>'}).join('')||'<div class="empty">No active codes.</div>';
+  var links=(mgr.links||[]).filter(function(l){return Date.now()<l.exp}).map(function(l){var u=location.origin+location.pathname+'?invite='+l.tok;return '<div class="card"><div class="small">Sent to '+esc(l.email)+' \u00b7 '+fmtLeft(l.exp-Date.now())+'</div><div style="font-size:12px;word-break:break-all;margin:4px 0">'+esc(u)+'</div><button class="btn alt" onclick="copyLink(\''+esc(u)+'\',this)">Copy link</button></div>'}).join('')||'<div class="empty">No active email invites.</div>';
+  el.innerHTML='<h2>Staff</h2><p class="small" style="margin:0 0 10px">Mechanics create their own login. Invite them with a code or an email link.</p>'+
+   profPanel(mgr)+'<div class="panel"><h2>Invite by code</h2><p class="small">A code is valid for 10 minutes.</p><button class="btn" onclick="genInviteCode()">Generate code</button><div style="margin-top:8px">'+codes+'</div></div>'+
+   '<div class="panel"><h2>Invite by email</h2><p class="small">The link is valid for 1 day. Sending is simulated in this demo; copy the link to test it.</p><input class="fld" id="stEmail" type="email" placeholder="Mechanic email"><button class="btn" onclick="genInviteLink()">Send invite</button><div class="lerr" id="stErr"></div><div style="margin-top:8px">'+links+'</div></div>'+
+   '<h2>Mechanics ('+mech.length+')</h2>'+list;
+}
+function editAcct(e){var a=findAcct(e);return a?JSON.parse(JSON.stringify(a)):null}
+function putAcct(a){for(var i=0;i<accts.length;i++)if(accts[i].email.toLowerCase()===a.email.toLowerCase()){accts[i]=a;break}saveAcct(a)}
+function genInviteCode(){
+  var mgr=editAcct(curUser.email);if(!mgr)return;
+  mgr.invites=(mgr.invites||[]).filter(function(c){return Date.now()<c.exp});
+  mgr.invites.push({code:'JC-'+(1000+Math.floor(Math.random()*9000)),exp:Date.now()+10*60000});
+  putAcct(mgr);renderStaff();
+}
+function genInviteLink(){
+  var mgr=editAcct(curUser.email),e=document.getElementById('stEmail').value.trim(),er=document.getElementById('stErr');if(!mgr)return;
+  if(e.indexOf('@')<1){er.textContent='Enter a valid email address.';return}
+  mgr.links=(mgr.links||[]).filter(function(l){return Date.now()<l.exp});
+  mgr.links.push({tok:Math.random().toString(36).slice(2)+Date.now().toString(36),email:e,exp:Date.now()+24*60*60000});
+  putAcct(mgr);renderStaff();
+}
+function copyLink(u,btn){try{navigator.clipboard.writeText(u);btn.textContent='Copied'}catch(x){btn.textContent='Copy failed'}setTimeout(function(){btn.textContent='Copy link'},1500)}
+function removeMech(e){accts=accts.filter(function(a){return !(a.role==='mechanic'&&a.email.toLowerCase()===e.toLowerCase())});delAcct(e);renderStaff()}
+function pwOpen(){['pwCur','pwNew','pwNew2'].forEach(function(i){$(i).value=''});$('pwMsg').style.color='';$('pwMsg').textContent='';$('pwModal').classList.add('open')}
+function pwClose(){$('pwModal').classList.remove('open')}
+function pwSave(){
+  var er=$('pwMsg'),cur=$('pwCur').value,n1=$('pwNew').value,n2=$('pwNew2').value;er.style.color='';
+  if(!curUser)return;
+  if(!cur){er.textContent='Enter your current password.';return}
+  if(n1.length<8){er.textContent='New password must be at least 8 characters.';return}
+  if(n1!==n2){er.textContent='The new passwords do not match.';return}
+  if(n1===cur){er.textContent='Choose a password different from your current one.';return}
+  hashPw(cur).then(function(h){
+    var a=editAcct(curUser.email);
+    if(!a||a.ph!==h){er.textContent='Your current password is incorrect.';return}
+    return hashPw(n1).then(function(h2){a.ph=h2;putAcct(a);curUser=findAcct(a.email)||a;er.style.color='#1b7f3b';er.textContent='Password changed.';setTimeout(pwClose,1200)});
+  }).catch(function(){er.textContent='Something went wrong. Try again.'});
+}
+function setPerm(e,t,on){
+  var a=editAcct(e);if(!a)return;
+  var p=Array.isArray(a.perms)?a.perms.slice():MECH_TABS.slice(),i=p.indexOf(t);
+  if(on&&i<0)p.push(t);if(!on&&i>-1)p.splice(i,1);
+  a.perms=p;putAcct(a);
+}
+function wsTitle(){var m=curUser?(curUser.role==='manager'?findAcct(curUser.email):findAcct(curUser.workshop||'')):null;return m&&m.prof&&m.prof.wname?m.prof.wname:(m?m.name+"'s Workshop":'Workshop')}
+function invText(v){
+  var c=itot(v),t=wsTitle()+'\nInvoice '+v.num+'\nIssued '+v.issued+' | Due '+v.due+'\nCustomer: '+v.cust+'\nVehicle: '+v.veh+'\n\n';
+  v.lines.forEach(function(l){t+=l.d+'  '+l.q+' x '+money(parseFloat(l.p)||0)+' = '+money((parseFloat(l.q)||0)*(parseFloat(l.p)||0))+'\n'});
+  t+='\nSubtotal '+money(c.s)+(c.d?'\nDiscount -'+money(c.d):'')+'\nVAT ('+bset.vat+'%) '+money(c.vt)+'\nTotal '+money(c.t)+'\nPaid '+money(c.pd)+'\nBalance due '+money(c.bal);
+  return t;
+}
+function invPrint(id){
+  var v=getInv(id);if(!v)return;
+  var c=itot(v),st=ist(v),td='padding:8px;border-bottom:1px solid #ddd',
+  rows=v.lines.map(function(l){var q=parseFloat(l.q)||0,p=parseFloat(l.p)||0;return '<tr><td style="'+td+'">'+esc(l.d)+'</td><td style="'+td+';text-align:right">'+esc(q)+'</td><td style="'+td+';text-align:right">'+money(p)+'</td><td style="'+td+';text-align:right">'+money(q*p)+'</td></tr>'}).join(''),
+  pays=v.pay.map(function(p){return '<div style="font-size:12px;color:#555">Payment '+esc(p.d)+' ('+esc(p.m)+'): '+money(p.amt)+'</div>'}).join(''),
+  tr=function(l,r,b){return '<tr><td style="padding:4px 8px;text-align:right;'+(b?'font-weight:700;font-size:16px':'')+'">'+l+'</td><td style="padding:4px 8px;text-align:right;width:130px;'+(b?'font-weight:700;font-size:16px':'')+'">'+r+'</td></tr>'};
+  $('invDoc').innerHTML='<div class="nopr" style="position:sticky;top:0;background:#f1f5f9;padding:10px 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #ddd"><button class="btn" style="margin:0" onclick="invDo()">Print / Save as PDF</button><button class="btn alt" style="margin:0" onclick="invCopy('+id+',this)">Copy as text</button><button class="btn alt" style="margin:0" onclick="invClose()">Close</button><span id="invMsg" class="small" style="color:#a33"></span></div>'
+   +'<div style="max-width:720px;margin:0 auto;padding:32px 24px;font-family:system-ui,sans-serif">'
+   +'<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><div style="font-size:22px;font-weight:700;color:#0e5a73">'+esc(wsTitle())+'</div><div style="font-size:12px;color:#666">Powered by AutoHub</div></div><div style="text-align:right"><div style="font-size:20px;font-weight:700;letter-spacing:1px">'+(bset.vat>0?'TAX INVOICE':'INVOICE')+'</div><div>'+esc(v.num)+'</div>'+(st==='Paid'?'<div style="display:inline-block;margin-top:6px;border:2px solid #1b7f3b;color:#1b7f3b;padding:2px 10px;font-weight:700;transform:rotate(-4deg)">PAID</div>':'')+'</div></div>'
+   +'<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:24px 0"><div><div style="font-size:11px;color:#666;text-transform:uppercase">Billed to</div><div style="font-weight:600">'+esc(v.cust)+'</div><div style="font-size:13px;color:#444">'+esc(v.veh)+'</div></div><div style="text-align:right;font-size:13px"><div>Issued: '+esc(v.issued)+'</div><div>Due: '+esc(v.due)+'</div></div></div>'
+   +'<table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="background:#f1f5f9"><th style="padding:8px;text-align:left">Description</th><th style="padding:8px;text-align:right">Qty</th><th style="padding:8px;text-align:right">Unit price</th><th style="padding:8px;text-align:right">Amount</th></tr></thead><tbody>'+rows+'</tbody></table>'
+   +'<table style="margin:12px 0 0 auto;font-size:14px;border-collapse:collapse">'+tr('Subtotal',money(c.s))+(c.d?tr('Discount ('+esc(v.disc)+'%)','-'+money(c.d)):'')+tr('VAT ('+bset.vat+'%)',money(c.vt))+tr('Total',money(c.t),1)+(c.pd?tr('Paid',money(c.pd)):'')+tr('Balance due',money(c.bal),1)+'</table>'
+   +'<div style="margin-top:12px">'+pays+'</div><div style="margin-top:32px;font-size:12px;color:#666;border-top:1px solid #ddd;padding-top:10px">Payment is due by '+esc(v.due)+'. Thank you for your business.</div></div>';
+  $('invDoc').style.display='block';
+}
+function invClose(){$('invDoc').style.display='none'}
+function invDo(){try{window.print()}catch(e){$('invMsg').textContent='Printing is blocked in this preview. Open the app in its own browser tab and try again.'}}
+function invCopy(id,btn){var v=getInv(id);try{navigator.clipboard.writeText(invText(v));btn.textContent='Copied'}catch(x){btn.textContent='Copy failed'}setTimeout(function(){btn.textContent='Copy as text'},1500)}
+function wsReset(){stock=[];reminders=[];jobs=[];orders=[];invs=[];quotes=[];cthreads={};nid=1;oid=1;iid=1;qid=1;jcn=1000;try{render();renderBilling();renderCust();renderReports()}catch(e){console.error(e)}}
+function startVeh(we){
+  var k=akey(we);vehCol=k==='manager_jobcard_demo'?'vehicles':'wv_'+k;
+  vehUnsub=db.collection(vehCol).onSnapshot(function(snap){var m={};snap.docs.forEach(function(s){m[s.id]=s.data()});vehDocs=m;vehFilterOpts();renderReports();renderVeh()},function(e){console.error(e)});
+}
+var wsRef=null,wsUnsub=null,wsReady=false,wsFresh=false,vehCol=null,vehUnsub=null,lastWs='',spRef=null,spUnsub=null,spReady=false,lastSp='',resumed={};
+function wsSnap(){return JSON.stringify({jobs:jobs,orders:orders,invs:invs,quotes:quotes,bset:bset,ctr:{nid:nid,oid:oid,iid:iid,qid:qid,jcn:jcn},cthreads:cthreads,rem:reminders,stock:stock})}
+function wsApply(o){
+  if(o.jobs)jobs=o.jobs;if(o.orders)orders=o.orders;if(o.invs)invs=o.invs;if(o.quotes)quotes=o.quotes;if(o.bset)bset=o.bset;if(o.cthreads)cthreads=o.cthreads;if(o.rem)reminders=o.rem;if(o.stock)stock=o.stock;
+  if(o.ctr){nid=o.ctr.nid;oid=o.ctr.oid;iid=o.ctr.iid;qid=o.ctr.qid;jcn=o.ctr.jcn}
+  orders.forEach(function(x){if(resumed[x.id])return;var i=STEPS.indexOf(x.status);if(i<STEPS.length-1){resumed[x.id]=1;for(var k=1;k<=STEPS.length-1-i;k++)(function(t){setTimeout(function(){advanceOrder(x.id)},t)})(k*6000)}});
+  try{render();renderBilling();renderCust();renderReports()}catch(e){console.error(e)}
+}
+function startWs(u){
+  if(!db||wsRef)return;
+  var we=u.role==='manager'?u.email:u.workshop;if(!we)return;
+  wsRef=db.doc('ws/'+akey(we));startVeh(we);
+  wsUnsub=wsRef.onSnapshot(function(s){
+    wsReady=true;
+    if(s.exists){var d=s.data();if(d&&d.s&&d.s!==lastWs){lastWs=d.s;try{wsApply(JSON.parse(d.s))}catch(e){console.error(e)}}}else if(!wsFresh){wsFresh=true;wsReset()}
+  },function(e){console.error(e)});
+  if(u.role==='mechanic'&&window.claude&&window.claude.use){
+    window.claude.use('user').then(function(us){return us&&us.id?us.id():null}).then(function(id){
+      if(!id||!curUser)return;
+      spRef=db.doc('data/users/'+id+'/specthreads');
+      spUnsub=spRef.onSnapshot(function(s){spReady=true;if(s.exists){var d=s.data();if(d&&d.s&&d.s!==lastSp){lastSp=d.s;try{threads=JSON.parse(d.s);if(activeSpec===null)renderSpec()}catch(e){}}}},function(e){console.error(e)});
+    }).catch(function(){});
+  }
+}
+function stopWs(){try{if(vehUnsub)vehUnsub()}catch(e){}vehUnsub=null;vehCol=null;vehDocs={};wsFresh=false;try{renderVeh();renderReports()}catch(e){}try{if(wsUnsub)wsUnsub()}catch(e){}try{if(spUnsub)spUnsub()}catch(e){}wsRef=spRef=wsUnsub=spUnsub=null;wsReady=spReady=false;lastWs=lastSp=''}
+setInterval(function(){
+  try{
+    if(wsRef&&wsReady){var s=wsSnap();if(s!==lastWs){lastWs=s;var r=wsRef.set({s:s,t:Date.now()});if(r&&r.catch)r.catch(function(e){console.error(e);lastWs=''})}}
+    if(spRef&&spReady){var s2=JSON.stringify(threads);if(s2!==lastSp){lastSp=s2;var r2=spRef.set({s:s2,t:Date.now()});if(r2&&r2.catch)r2.catch(function(e){console.error(e);lastSp=''})}}
+  }catch(e){console.error(e)}
+},1500);
+var RO=false,aiLoaded=false,lastAi='',aiKey=null;
+function roNote(){var b=document.getElementById('roBanner');if(!b)return;b.style.background='#ffd6d6';setTimeout(function(){b.style.background='#fff3cd'},600)}
+function roBlock(e){
+  if(!RO)return;var t=e.target;if(!t||!t.closest)return;
+  if(t.closest('#ai,#veh,header,#burger,#scrim,#roBanner,#login,#greet,#pwModal'))return;
+  var el=t.closest('button,input,textarea,select,label');if(!el)return;
+  var oc=el.getAttribute('onclick')||'',tx=(el.textContent||'').trim();
+  if(/close|back/i.test(oc)||/^(close|back|\u2715|\u00d7)$/i.test(tx))return;
+  e.preventDefault();e.stopPropagation();if(e.type==='click')roNote();
+}
+['click','keydown','change'].forEach(function(n){document.addEventListener(n,roBlock,true)});
+function closeJoin(){document.getElementById('jnErr').textContent='';if(curUser)document.getElementById('login').classList.add('hide');else suShow('')}
+function loadAiChat(n){
+  if(!curUser)return;
+  if(!aiDb||!aiUid){if((n||0)<10)setTimeout(function(){loadAiChat((n||0)+1)},1000);return}
+  var k=akey(curUser.email);aiKey=k;aiLoaded=false;aiMsgs=[];
+  aiDb.doc('data/users/'+aiUid+'/aichat_'+k).get().then(function(c){
+    if(aiKey!==k)return;
+    if(c.exists){try{aiMsgs=JSON.parse((c.data()||{}).s||'[]')}catch(e){}}
+    lastAi=JSON.stringify(aiMsgs.slice(-60));aiLoaded=true;renderAi();
+  }).catch(function(){});
+}
+setInterval(function(){
+  if(!aiLoaded||aiBusy||!aiDb||!aiUid||!aiKey)return;
+  var s=JSON.stringify(aiMsgs.slice(-60));
+  if(s!==lastAi){lastAi=s;var r=aiDb.doc('data/users/'+aiUid+'/aichat_'+aiKey).set({s:s,t:Date.now()});if(r&&r.catch)r.catch(function(e){console.error(e);lastAi=''})}
+},2000);
+function doLogout(){stopWs();RO=false;aiLoaded=false;aiKey=null;aiMsgs=[];var rb=document.getElementById('roBanner');if(rb)rb.style.display='none';curUser=null;closeGreet();document.getElementById('login').classList.remove('hide');document.body.classList.remove('open');suShow('land')}
+function lForgot(){var e=document.getElementById('lEmail').value.trim();document.getElementById('lErr').textContent=e?'A reset link would be sent to '+e+' (demo).':'Enter your email first, then tap Forgot password.'}
+try{var se=localStorage.getItem('jcEmail');if(se)document.getElementById('lEmail').value=se}catch(x){}
+var ME='Dave R.',CH=['Vehicle inspected','Parts fitted','Test drive','Cleaned up'],T0=Date.now(),nid=10;
+var brandCatalogue=[{n:'Front brake pads',p:'R850'},{n:'Rear brake pads',p:'R720'},{n:'Oil filter',p:'R160'},{n:'Air filter',p:'R240'},{n:'Timing belt kit',p:'R2,350'},{n:'Control arm bush',p:'R380'}];
+var externalShops=[
+ {n:'City AutoParts',items:[{n:'Front brake pads',p:'R690'},{n:'Battery 60Ah',p:'R1,650'},{n:'Spark plug set',p:'R480'}]},
+ {n:'Thabo\u2019s Spares',items:[{n:'Oil filter',p:'R110'},{n:'Wiper blades',p:'R210'},{n:'Headlight bulb',p:'R150'}]},
+ {n:'Rapid Parts Co.',items:[{n:'Timing belt kit',p:'R1,950'},{n:'Radiator hose',p:'R320'},{n:'Control arm bush',p:'R300'}]}
+];
+var partsView='home',activeShop=null;
+var jobs=[
+ {id:1,reg:'Ford Focus · AB12 CDE',title:'Brake pad replacement',status:'new'},
+ {id:2,reg:'VW Golf · XY09 LMN',title:'Oil & filter service',status:'new'},
+ {id:3,reg:'BMW 320i · RT15 ABC',title:'Suspension noise diagnosis',status:'progress',mech:ME,work:4980000,wait:0,last:T0,chk:[true,false,false,false],photos:2,parts:['Control arm bush'],note:''},
+ {id:4,reg:'Audi A4 · KL22 PQR',title:'Timing belt',status:'waiting',mech:'Sam T.',work:2400000,wait:1500000,last:T0,chk:[true,false,false,false],photos:1,parts:['Timing belt kit'],note:''},
+ {id:5,reg:'Toyota Yaris · GH88 XYZ',title:'Battery replacement',status:'done',mech:ME,work:4080000,wait:0,last:T0,chk:[true,true,true,true],photos:1,parts:[],note:'',notified:false,summary:'Battery replaced and charging system tested. All checks done. Work time 1h 8m.'}
+];
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function fmt(ms){var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return (h?h+'h ':'')+m+'m '+(r<10?'0':'')+r+'s'}
+function workMs(j){return (j.work||0)+(j.status==='progress'?Date.now()-j.last:0)}
+function waitMs(j){return (j.wait||0)+(j.status==='waiting'?Date.now()-j.last:0)}
+function find(id){return jobs.filter(function(j){return j.id===id})[0]}
+function show(id,btn){
+  document.querySelectorAll('.view').forEach(function(v){v.classList.remove('active')});
+  $(id).classList.add('active');
+  document.querySelectorAll('nav button').forEach(function(b){b.classList.remove('active')});
+  btn.classList.add('active');
+  closeJob();
+  if(id==='parts'){partsView='home';activeShop=null;renderParts()}
+  if(id==='spec'){activeSpec=null;renderSpec()}
+  if(id==='cust'){activeCust=null;renderCust()}
+  if(id==='ai')renderAi();
+  if(id==='reports')renderReports();
+  if(id==='staff')renderStaff();
+  if(id==='billing'){bView='inv';renderBilling()}
+  if(id==='veh'){vehOpen=null;renderVeh()}
+  window.scrollTo(0,0);document.body.classList.remove('open');
+}
+function createCard(){
+  var reg=$('newReg').value.trim(),t=$('newJob').value.trim();
+  if(!reg||!t){alert('Please fill in both the vehicle reg and job summary.');return}
+  jobs.push({id:nid++,reg:reg,title:t,status:'new'});
+  $('newReg').value='';$('newJob').value='';render();
+}
+function viewJob(id){
+  var j=find(id),h='<button class="btn alt" style="position:absolute;top:12px;right:12px;margin:0" onclick="closeJob()">Close</button><h4 style="padding-right:70px">'+esc(j.reg)+'</h4><p style="color:var(--muted);font-size:12px">'+esc(j.title)+' \u00b7 '+esc(j.mech||'Unclaimed')+'</p>'+((curUser&&curUser.role==='manager'&&(j.status==='new'||j.status==='claimed'))?'<div class="asg"><select id="av'+j.id+'">'+mechOpts(j.mech)+'</select><button class="btn" style="margin:0" onclick="assignJob('+j.id+',\'av\');closeJob()">Assign</button></div>':'');
+  h+='<div class="timers"><div>Work time<b>'+fmt(j.work||0)+'</b></div><div>Waiting<b>'+fmt(j.wait||0)+'</b></div></div>'+cardInfo(j,true)+doneInfo(j)+'<div class="det"><h5>Summary</h5><div class="note">'+esc(j.summary||'No summary')+'</div><h5>Checklist</h5>';
+  CH.forEach(function(c,i){h+='<label>'+(j.chk&&j.chk[i]?'\u2705':'\u2b1c')+' '+c+'</label>'});
+  h+='<h5>Photos</h5><div class="tiles">';
+  for(var i=0;i<(j.photos||0);i++)h+='<div class="tile">\ud83d\udcf7</div>';
+  if(!j.photos)h+='<span class="empty">No photos</span>';
+  h+='</div><h5>Parts</h5>'+((j.parts&&j.parts.length)?j.parts.map(function(p){return '<span class="chip">'+esc(p)+'</span>'}).join(''):'<span class="empty">None</span>');
+  h+='<h5>Notes</h5>'+(j.note?'<div class="note">'+esc(j.note)+'</div>':'<span class="empty">No dictated notes</span>')+'</div>';
+  $('sheet').innerHTML=h;$('modal').classList.add('open');
+}
+function closeJob(){$('modal').classList.remove('open')}
+function draft(j){
+  var ok=CH.filter(function(c,i){return j.chk[i]}),left=CH.filter(function(c,i){return !j.chk[i]});
+  var sh=function(ms){return fmt(ms).replace(/ \d+s$/,'')};
+  var s=j.title+' on '+j.reg+'. ';
+  if(j.note)s+=j.note+' ';
+  s+='Checks done: '+(ok.join(', ')||'none')+'. ';
+  if(left.length)s+='Not ticked: '+left.join(', ')+'. ';
+  if(j.parts.length)s+='Parts: '+j.parts.join(', ')+'. ';
+  s+=j.photos+(j.photos===1?' photo':' photos')+' attached. Work time '+sh(workMs(j));
+  if(waitMs(j)>0)s+=', waiting on parts '+sh(waitMs(j));
+  return s+'.';
+}
+function act(id,a,x){
+  var j=find(id),n=Date.now();
+  if(a==='claim'){j.mech=ME;j.status='claimed';j.chk=[false,false,false,false];j.photos=0;j.parts=[];j.note='';j.work=0;j.wait=0}
+  if(a==='start'){j.status='progress';j.last=n}
+  if(a==='pause'){j.work+=n-j.last;j.status='waiting';j.last=n}
+  if(a==='resume'){j.wait+=n-j.last;j.status='progress';j.last=n}
+  if(a==='done'&&!j.review){j.review=true;j.draft=draft(j);j.form=mkForm(j);render();return}
+  if(a==='back')j.review=false;
+  if(a==='addpart')j.form.parts.push({n:'',pn:'',q:'1',p:''});
+  if(a==='vsum'){var vt=$('sum'+id);j.draft=(vt?vt.value:j.draft)+' Front pads were badly worn, discs within spec.'}
+  if(a==='done'){if(!(j.form&&j.form.work&&j.form.work.trim())){alert('Please describe the work carried out.');return}var t=$('sum'+id);j.summary=t?t.value:j.draft;j.review=false;if(j.status==='progress')j.work+=n-j.last;else j.wait+=n-j.last;j.status='done';makeInvoice(j);saveVisit(j)}
+  if(a==='photo')j.photos++;
+  if(a==='chk')j.chk[x]=!j.chk[x];
+  if(a==='part'){var v=$('part'+id).value.trim();if(v)j.parts.push(v)}
+  if(a==='voice')j.note='Replaced worn pads and discs on the front axle, bled the brakes, test drive fine. Customer to book rear pads next service.';
+  if(a==='notify')j.notified=true;
+  render();
+}
+function mCard(j){
+  var s='';
+  if(j.status==='claimed')s=j.mech+' · not started';
+  if(j.status==='progress')s=j.mech+' · working <span data-t="'+j.id+'"></span>';
+  if(j.status==='waiting')s=j.mech+' · waiting <span data-w="'+j.id+'"></span>';
+  if(j.status==='done')s=j.mech+' · '+fmt(j.work);
+  var b=j.status==='done'?(j.notified?'<p style="color:var(--green)">Customer notified ✓</p>':'<button class="btn alt" onclick="act('+j.id+',\'notify\')">Notify customer</button>'):'';
+  var as=(j.status==='new'||j.status==='claimed')?'<div class="asg"><select id="as'+j.id+'">'+mechOpts(j.mech)+'</select><button class="btn" style="margin:0" onclick="assignJob('+j.id+')">Assign</button></div>':'';
+  return '<div class="card '+(j.status==='claimed'?'':j.status)+'"><h4>'+esc(j.reg)+'</h4><p>'+esc(j.title)+'</p>'+(s?'<p>'+s+'</p>':'')+as+jobOrders(j)+cardInfo(j)+(j.summary?'<p style="margin-top:6px">'+esc(j.summary)+'</p>':'')+b+xBtn(j)+'</div>';
+}
+function xBtn(j){
+  var x=j.extra;
+  if(x){var lab=x.status==='pending'?'\u23f3 Extra work: awaiting customer':(x.status==='approved'?'\u2705 Extra work approved':'\u274c Extra work declined');
+    return '<p style="margin-top:6px"><b>'+lab+'</b> \u00b7 R'+x.price+(x.status==='pending'?'<br><button class="btn alt" onclick="xSet('+j.id+',true)">Test: customer approves</button> <button class="btn alt" onclick="xSet('+j.id+',false)">Test: customer declines</button>':'')+'</p>'}
+  if(j.status==='progress'||j.status==='waiting')return '<button class="btn alt" style="margin-top:6px" onclick="extraForm('+j.id+')">Request extra work</button>';
+  return '';
+}
+function extraForm(id){
+  var j=find(id),s='width:100%;margin:4px 0 8px;padding:8px;box-sizing:border-box';
+  $('sheet').innerHTML='<button class="btn alt" style="position:absolute;top:12px;right:12px;margin:0" onclick="closeJob()">Close</button><h4 style="padding-right:70px">Request extra work</h4><p style="font-size:12px">'+esc(j.reg)+' \u00b7 '+esc(j.title)+'</p>'+
+  '<label>What did you find?</label><textarea id="xf" rows="2" style="'+s+'" placeholder="e.g. Front brake pads worn below limit"></textarea>'+
+  '<label>Why did it happen?</label><textarea id="xc" rows="2" style="'+s+'" placeholder="e.g. Normal wear and rusted rotors"></textarea>'+
+  '<label>What will you do to fix it?</label><textarea id="xp" rows="2" style="'+s+'" placeholder="e.g. Replace pads, skim rotors"></textarea>'+
+  '<label>Quote (extra cost, Rand)</label><input id="xa" type="number" inputmode="decimal" style="'+s+'" placeholder="2450">'+
+  '<label>Photos of the problem: <b id="xn">0</b></label><button class="btn alt" onclick="var e=document.getElementById(\'xn\');e.textContent=+e.textContent+1">\ud83d\udcf7 Add photo</button>'+
+  '<button class="btn" style="margin-top:10px" onclick="sendExtra('+id+')">Send quote to customer</button>';
+  $('modal').classList.add('open');
+}
+function sendExtra(id){
+  var j=find(id),f=$('xf').value.trim(),c=$('xc').value.trim(),p=$('xp').value.trim(),a=parseFloat($('xa').value);
+  if(!f||!c||!p||!(a>0)){alert('Please fill in what you found, why, the fix, and the price.');return}
+  var ph=+$('xn').textContent;
+  j.extra={found:f,cause:c,fix:p,price:a,photos:ph,status:'pending',sent:new Date().toLocaleString('en-ZA')};
+  j.photos=(j.photos||0)+ph;
+  try{var n=qid++;quotes.unshift({id:n,num:'QT-'+(3000+n),cust:'Customer',veh:j.reg,desc:'Extra work: '+p,amt:a,st:'Pending'});renderBilling()}catch(e){}
+  closeJob();render();
+  alert('Quote sent. The customer will be notified to approve or decline.');
+}
+function xSet(id,ok){var j=find(id);if(j.extra){j.extra.status=ok?'approved':'declined';j.extra.when=new Date().toLocaleString('en-ZA')}render()}
+function col(name,list){return '<div class="col"><h3>'+name+' ('+list.length+')</h3>'+(list.map(mCard).join('')||'<div class="empty">None</div>')+'</div>'}
+var stock=[{id:1,name:'Front brake pads',sku:'BP-F01',qty:6,min:4,cost:450},{id:2,name:'Oil filter',sku:'OF-220',qty:2,min:5,cost:85},{id:3,name:'Engine oil 5W-30 (5 L)',sku:'EO-530',qty:9,min:4,cost:520},{id:4,name:'Air filter',sku:'AF-114',qty:0,min:3,cost:120}],stF='';
+function goInv(){show('parts',document.querySelector('nav button[data-t="Parts"]'));partsView='inventory';renderParts()}
+function invTile(){var low=stock.filter(function(x){return x.qty<=x.min}).length;return '<h2 style="margin-top:20px">Workshop inventory</h2><div class="panel"><h4>Stock on the shelf</h4><p>'+stock.length+' item'+(stock.length===1?'':'s')+(low?' \u00b7 <b style="color:#e5484d">'+low+' low on stock</b>':'')+'</p><button class="btn" onclick="partsView=\'inventory\';renderParts()">Open inventory</button></div>'}
+function invView(){
+  var low=stock.filter(function(x){return x.qty<=x.min}).length,val=stock.reduce(function(a,x){return a+x.qty*x.cost},0);
+  return partsBack()+'<h2 style="margin-top:12px">Workshop inventory</h2><div class="stats"><div class="stat"><div class="num">'+stock.length+'</div><div class="label">Items</div></div><div class="stat"><div class="num">'+low+'</div><div class="label">Low on stock</div></div><div class="stat"><div class="num">'+money(val)+'</div><div class="label">Stock value (cost)</div></div></div>'+
+   '<div class="panel"><h4>Add an item</h4><div class="row2">'+fld('stN','Part name')+fld('stS','Part number (optional)')+'</div><div class="row2">'+fld('stQ','Quantity in stock','number')+fld('stM','Reorder level','number')+'</div>'+fld('stC','Cost each (R)','number')+'<button class="btn" onclick="addStock()">Add item</button></div>'+
+   '<input class="fld" id="stF" placeholder="Search inventory" value="'+esc(stF)+'" oninput="stF=this.value;stockList()"><div id="stList"></div>';
+}
+function stockList(){
+  var el=$('stList');if(!el)return;var q=stF.toLowerCase();
+  var l=stock.filter(function(x){return !q||(x.name+' '+(x.sku||'')).toLowerCase().indexOf(q)>-1}).sort(function(a,b){return (a.qty<=a.min?0:1)-(b.qty<=b.min?0:1)});
+  el.innerHTML=l.map(function(x){var lw=x.qty<=x.min;return '<div class="card" style="border-left-color:'+(lw?'#e5484d':'var(--green)')+'"><h4>'+esc(x.name)+(lw?' <em class="pill late">'+(x.qty===0?'Out of stock':'Low stock')+'</em>':'')+'</h4><p>'+esc(x.sku||'No part number')+' \u00b7 '+money(x.cost)+' each \u00b7 reorder at '+x.min+'</p><div style="display:flex;align-items:center;gap:8px"><button class="btn alt" style="margin:0" onclick="stockAdj('+x.id+',-1)">\u2212</button><b style="font-size:18px;min-width:34px;text-align:center">'+x.qty+'</b><button class="btn alt" style="margin:0" onclick="stockAdj('+x.id+',1)">+</button>'+(lw?'<button class="btn" style="margin:0 0 0 8px" onclick="partsView=\'brand\';renderParts()">Reorder</button>':'')+'<button class="btn alt" style="margin:0 0 0 auto" onclick="stockDel('+x.id+')">Delete</button></div></div>'}).join('')||'<div class="empty">No items found.</div>';
+}
+function addStock(){var n=$('stN').value.trim();if(!n){alert('Please enter the part name.');return}
+  stock.push({id:Date.now(),name:n,sku:$('stS').value.trim(),qty:Math.max(0,parseInt($('stQ').value,10)||0),min:Math.max(0,parseInt($('stM').value,10)||0),cost:parseFloat($('stC').value)||0});render()}
+function stockAdj(id,d){stock.forEach(function(x){if(x.id===id)x.qty=Math.max(0,x.qty+d)});render()}
+function stockDel(id){if(confirm('Delete this item from inventory?')){stock=stock.filter(function(x){return x.id!==id});render()}}
+function by(f){return jobs.filter(function(j){return f.indexOf(j.status)>-1})}
+var reminders=[],calD=new Date(),calSel='';
+function iso(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+calSel=iso(new Date());
+var remPr='normal',PRN="When you mention a task from the priority tasks list, copy its name exactly as written including the double square brackets, for example [[u:Order brake pads]]. Mention urgent (u) tasks first and firmly, normal (n) ones plainly, and low (l) ones as a gentle reminder.";
+function prc(p){return p==='urgent'?'u':p==='low'?'l':'n'}
+function prRank(p){return p==='urgent'?0:p==='low'?2:1}
+function prTag(p){return '<em class="pill p'+prc(p)+'">'+(p==='urgent'?'Urgent':p==='low'?'Low':'Normal')+'</em>'}
+function setPr(p){remPr=p;Array.prototype.forEach.call(document.querySelectorAll('.prb'),function(b){b.classList.toggle('on',b.getAttribute('data-p')===p)})}
+function prBadge(di){var u=0,n=0,l=0,j=0;di.forEach(function(x){if(!x.r)j=1;else if(!x.done){if(x.pr==='urgent')u=1;else if(x.pr==='low')l=1;else n=1}});return u?' style="background:#e5484d"':(l&&!n&&!j)?' style="background:#5aa9e6"':''}
+function prMark(r){return '[['+prc(r.pr)+':'+String(r.text).replace(/\[\[|\]\]|\n/g,' ')+']]'}
+function prFact(r){return prMark(r)+' due '+r.date+(r.date<iso(new Date())?' (overdue)':'')}
+function prTasks(){var td=iso(new Date()),lim=iso(new Date(Date.now()+7*864e5));return reminders.filter(function(r){return !r.done&&(r.date<=td||(r.pr==='urgent'&&r.date<=lim))}).sort(function(a,b){return prRank(a.pr)-prRank(b.pr)||(a.date<b.date?-1:a.date>b.date?1:0)})}
+function colorTasks(t){return esc(t).replace(/\[\[([unl]):(.+?)\]\]/g,function(m,c,x){return '<b class="pt '+c+'">'+x+'</b>'})}
+function dayItems(k){var a=[];jobs.forEach(function(j){if(j.job&&j.job.due===k&&j.status!=='done')a.push({x:'Job due: '+j.reg,j:j.id,pr:'normal'})});reminders.forEach(function(r){if(r.date===k)a.push({x:r.text,r:r.id,done:r.done,pr:r.pr||'normal'})});return a.sort(function(p,q){return prRank(p.pr)-prRank(q.pr)})}
+function calGo(n){calD=new Date(calD.getFullYear(),calD.getMonth()+n,1);renderCal()}
+function calPick(k){calSel=k;renderCal()}
+function addRem(){var t=$('remTx').value.trim();if(!t)return;reminders.push({id:Date.now(),date:calSel,text:t,done:false,pr:remPr});render()}
+function remDone(id){reminders.forEach(function(r){if(r.id===id)r.done=!r.done});render()}
+function remDel(id){reminders=reminders.filter(function(r){return r.id!==id});render()}
+function renderCal(){
+  var b=$('calBox');if(!b)return;
+  var y=calD.getFullYear(),m=calD.getMonth(),f=new Date(y,m,1),off=(f.getDay()+6)%7,dim=new Date(y,m+1,0).getDate(),td=iso(new Date());
+  var h='<div class="calh"><button class="btn alt" onclick="calGo(-1)">\u2039</button><b>'+f.toLocaleString('en-ZA',{month:'long',year:'numeric'})+'</b><button class="btn alt" onclick="calGo(1)">\u203a</button></div><div class="calg">';
+  ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].forEach(function(d){h+='<div class="cdow">'+d+'</div>'});
+  for(var i=0;i<off;i++)h+='<div></div>';
+  for(var d=1;d<=dim;d++){var k=iso(new Date(y,m,d)),di=dayItems(k),n=di.length,bc=prBadge(di);h+='<div class="cd'+(k===td?' today':'')+(k===calSel?' sel':'')+'" onclick="calPick(\''+k+'\')">'+d+(n?'<i'+bc+'>'+n+'</i>':'')+'</div>'}
+  h+='</div><div class="calday"><b>'+calSel+'</b>';
+  var it=dayItems(calSel);
+  h+=it.map(function(x){return '<div class="rem'+(x.done?' dn':'')+'"><span>'+(x.r?prTag(x.pr)+' <b class="pt '+prc(x.pr)+'">'+esc(x.x)+'</b>':esc(x.x))+'</span>'+(x.r?'<span><button class="btn alt" onclick="remDone('+x.r+')">'+(x.done?'Undo':'Done')+'</button><button class="btn alt" onclick="remDel('+x.r+')">Delete</button></span>':'<button class="btn alt" onclick="viewJob('+x.j+')">Open</button>')+'</div>'}).join('')||'<div class="empty">Nothing on this day.</div>';
+  h+='<div class="prow">Priority:<button class="prb u'+(remPr==='urgent'?' on':'')+'" data-p="urgent" onclick="setPr(\'urgent\')">Urgent</button><button class="prb n'+(remPr==='normal'?' on':'')+'" data-p="normal" onclick="setPr(\'normal\')">Normal</button><button class="prb l'+(remPr==='low'?' on':'')+'" data-p="low" onclick="setPr(\'low\')">Low</button></div><div class="form"><input id="remTx" placeholder="Add a reminder for this day" style="flex:1"><button class="btn" style="margin:0" onclick="addRem()">Add reminder</button></div></div>';
+  b.innerHTML='<h3 class="ph">Calendar</h3>'+h;
+}
+function renderRem(){
+  var b=$('remBox');if(!b)return;
+  var td=iso(new Date()),lim=iso(new Date(Date.now()+7*864e5)),L=[];
+  reminders.forEach(function(r){if(!r.done)L.push({d:r.date,x:r.text,r:r.id,pr:r.pr||'normal'})});
+  jobs.forEach(function(j){if(j.job&&j.job.due&&j.status!=='done')L.push({d:j.job.due,x:'Job due: '+j.reg,j:j.id})});
+  stock.forEach(function(x){if(x.qty<=x.min)L.push({d:td,x:'Low stock: '+x.name+' ('+x.qty+' left)',s:1})});
+  L=L.filter(function(x){return x.d<=lim}).sort(function(a,c){return a.d<c.d?-1:a.d>c.d?1:prRank(a.pr)-prRank(c.pr)});
+  b.innerHTML='<h3 class="ph">Reminders</h3>'+(L.map(function(x){var t=x.d<td?'Overdue':x.d===td?'Today':'Soon',c=t==='Overdue'?'late':t==='Today'?'now':'soon';
+    return '<div class="rem"><span><em class="pill '+c+'">'+t+'</em> '+(x.r?'<b class="pt '+prc(x.pr)+'">'+esc(x.x)+'</b>':esc(x.x))+' <small>'+x.d+'</small></span>'+(x.r?'<button class="btn alt" onclick="remDone('+x.r+')">Done</button>':x.s?'<button class="btn alt" onclick="goInv()">View</button>':'<button class="btn alt" onclick="viewJob('+x.j+')">Open</button>')+'</div>'}).join('')||'<div class="empty">No reminders due in the next 7 days.</div>');
+}
+function mechOpts(cur){var n=[ME];accts.forEach(function(a){if(a.role==='mechanic'&&a.workshop&&curUser&&a.workshop.toLowerCase()===curUser.email.toLowerCase()&&n.indexOf(a.name)<0)n.push(a.name)});return '<option value="">Assign to\u2026</option>'+n.map(function(x){return '<option'+(x===cur?' selected':'')+'>'+esc(x)+'</option>'}).join('')}
+function assignJob(id,pf){var v=$((pf||'as')+id).value;if(!v)return;var j=find(id);if(j.status==='new'){j.chk=[false,false,false,false];j.photos=0;j.parts=[];j.note='';j.work=0;j.wait=0}j.mech=v;j.status='claimed';render()}
+function detail(j){
+  var h='<div class="det"><h5>Checklist</h5>';
+  CH.forEach(function(c,i){h+='<label><input type="checkbox" '+(j.chk[i]?'checked ':'')+'onchange="act('+j.id+',\'chk\','+i+')"> '+c+'</label>'});
+  h+='<h5>Photos</h5><div class="tiles">';
+  for(var i=0;i<j.photos;i++)h+='<div class="tile">📷</div>';
+  h+='<button class="btn alt" style="margin:0" onclick="act('+j.id+',\'photo\')">+ Add photo</button></div>';
+  h+='<h5>Parts</h5>'+j.parts.map(function(p){return '<span class="chip">'+esc(p)+'</span>'}).join('');
+  h+='<div class="add"><input id="part'+j.id+'" placeholder="Add a part"><button class="btn alt" style="margin:0" onclick="act('+j.id+',\'part\')">Add</button></div>';
+  h+='<h5>Job notes</h5>'+(j.note?'<div class="note">'+esc(j.note)+'</div>':'')+'<button class="btn alt" onclick="act('+j.id+',\'voice\')">🎤 Dictate note (demo)</button></div>';
+  return h;
+}
+function myCard(j){
+  var b='';
+  if(j.status==='claimed')b='<button class="btn" onclick="act('+j.id+',\'start\')">Start job</button>';
+  if(j.status==='progress')b='<button class="btn alt" onclick="act('+j.id+',\'pause\')">Waiting on parts</button><button class="btn ok" onclick="act('+j.id+',\'done\')">Complete</button>';
+  if(j.status==='waiting')b='<button class="btn" onclick="act('+j.id+',\'resume\')">Parts arrived · resume</button><button class="btn ok" onclick="act('+j.id+',\'done\')">Complete</button>';
+  if(j.review)return '<div class="card '+j.status+' rv" style="position:relative"><h4>'+esc(j.reg)+'</h4><p>'+esc(j.title)+'</p><h5 style="font-size:11px;color:var(--muted);text-transform:uppercase;margin:10px 0 4px">Summary</h5><button class="btn alt" style="position:absolute;top:10px;right:10px;margin:0" onclick="dictate(this,$(\'sum'+j.id+'\'))">🎤 Voice</button><textarea id="sum'+j.id+'" oninput="fset('+j.id+',\'draft\',this.value)" rows="6" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);font-size:12px">'+esc(j.draft)+'</textarea>'+reviewForm(j)+'<p>Edit if needed, then confirm.</p><button class="btn ok" onclick="act('+j.id+',\'done\')">Confirm &amp; complete</button><button class="btn alt" onclick="act('+j.id+',\'back\')">Back</button></div>';
+  var tm=j.status==='claimed'?'':'<div class="timers"><div>Work time<b data-t="'+j.id+'"></b></div><div>Waiting<b data-w="'+j.id+'"></b></div></div>';
+  return '<div class="card '+(j.status==='claimed'?'':j.status)+'"><h4>'+esc(j.reg)+'</h4><p>'+esc(j.title)+'</p>'+cardInfo(j)+tm+jobOrders(j)+b+(j.status==='done'?'<p style="margin-top:8px">Completed · '+fmt(j.work)+'</p>':detail(j))+'</div>';
+}
+function partsHome(){return partsHome0()+invTile()}
+function partsHome0(){
+  return '<h2>Order parts</h2><div class="cols">'+
+   '<div class="col"><div class="panel"><h4>Brand supplier</h4><p>Order genuine parts directly from the manufacturer.</p><button class="btn" onclick="partsView=\'brand\';renderParts()">Open brand catalogue</button></div></div>'+
+   '<div class="col"><div class="panel"><h4>External supplier</h4><p>Browse independent parts shops and suppliers.</p><button class="btn" onclick="partsView=\'external\';renderParts()">Browse shops</button></div></div>'+
+   '<div class="col"><div class="panel"><h4>My orders</h4><p>'+orders.length+' order(s) placed. Track status and delivery.</p><button class="btn alt" onclick="partsView=\'tracking\';renderParts()">Track orders</button></div></div>'+
+   '</div>';
+}
+function partsBack(){return '<button class="btn alt" onclick="partsView=\'home\';activeShop=null;renderParts()">\u2190 Back</button>';}
+function catalogue(title,items){
+  return partsBack()+'<h2 style="margin-top:12px">'+esc(title)+'</h2><div class="cols"><div class="col">'+items.map(function(it,i){return '<div class="card"><h4>'+esc(it.n)+'</h4><p>'+it.p+'</p><button class="btn" onclick="openOrder(0,'+i+')">Order</button></div>'}).join('')+'</div></div>';
+}
+var orders=[],oid=1,pending=null,STEPS=['Ordered','Confirmed by supplier','Out for delivery','Delivered'];
+function money(n){return 'R'+n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
+var jcn=1042;
+function fld(id,ph,type){return '<input class="fld" id="'+id+'" placeholder="'+ph+'"'+(type?' type="'+type+'"':'')+'>'}
+var nvMode='new',nvSel='';
+function newCard(mode){
+  nvMode=mode||'new';nvSel='';
+  var num='JC-'+(jcn+1),today=new Date().toISOString().slice(0,10);
+  $('sheet').innerHTML='<h4>New job card</h4><p style="color:var(--muted);font-size:12px">'+num+' \u00b7 opened '+today+'</p>'+
+   typeToggle()+'<div class="det"><h5>Customer</h5>'+fld('cName','Customer name')+fld('cPhone','Contact number','tel')+
+   '<h5>Vehicle</h5><div class="row2">'+fld('vMake','Make')+fld('vModel','Model')+'</div><div class="row2">'+fld('vYear','Year','number')+'<input class="fld" id="vReg" placeholder="Registration" oninput="lookupVeh()">'+'</div>'+fld('vVin','VIN / chassis number')+'<div id="vHist" class="small" style="margin:-4px 0 8px"></div>'+
+   '<div class="row2">'+fld('vOdo','Odometer (km)','number')+'<select class="fld" id="vFuel"><option value="">Fuel level</option><option>Empty</option><option>1/4</option><option>1/2</option><option>3/4</option><option>Full</option></select></div>'+
+   '<textarea class="fld" id="vDmg" rows="2" placeholder="Existing damage noted at check-in"></textarea>'+
+   '<h5>Job</h5><div class="row2"><select class="fld" id="jType"><option>Service</option><option>Repair</option><option>Diagnostic</option><option>Warranty</option></select><select class="fld" id="jPri"><option>Low</option><option selected>Normal</option><option>Urgent</option></select></div>'+
+   '<label style="font-size:11px;color:var(--muted)">Promised date</label>'+fld('jDue','','date')+
+   '<textarea class="fld" id="jCompl" rows="3" placeholder="Customer complaint or request, in their own words"></textarea></div>'+
+   procPick()+'<label style="font-size:11px;color:var(--muted)">Assign to (optional)</label><select class="fld" id="jAsg">'+mechOpts('')+'</select>'+
+   '<button class="btn ok" onclick="saveCard()">Create job card</button><button class="btn alt" onclick="closeJob()">Cancel</button>';
+  $('modal').classList.add('open');
+}
+var PROCS={
+'Servicing':['Interim service','Full service','Major service','Engine oil and filter change','Air filter','Cabin filter','Fuel filter','Spark plugs','Coolant flush','Brake fluid flush','Gearbox oil change','Diff oil change','Wiper blades','Battery test'],
+'Brakes':['Front brake pads','Rear brake pads','Front discs','Rear discs','Brake calipers','Brake hoses','Brake lines','Handbrake adjustment','Brake bleed','ABS sensor','Brake master cylinder'],
+'Engine':['Timing belt kit','Timing chain','Water pump','Head gasket','Valve cover gasket','Oil leak repair','Engine mounts','Serpentine belt','Turbo repair','Injector service','Throttle body clean','Compression test','Thermostat'],
+'Transmission and clutch':['Clutch kit','Flywheel','Clutch hydraulics','Gearbox service','Gearbox repair','CV joints','Driveshaft','Differential repair','Transfer case service'],
+'Suspension and steering':['Shock absorbers front','Shock absorbers rear','Control arm bushes','Ball joints','Tie rod ends','Wheel bearings','Coil springs','Stabiliser links','Power steering pump','Steering rack','Wheel alignment','Suspension noise diagnosis'],
+'Tyres and wheels':['Tyre replacement','Tyre repair','Wheel balancing','Tyre rotation','Wheel nut check','Mag wheel repair','TPMS sensor'],
+'Electrical':['Battery replacement','Alternator','Starter motor','Fuse and relay check','Wiring repair','Headlight bulbs','Indicator lights','Central locking','Window motor','Sensor replacement','ECU diagnostics'],
+'Aircon and cooling':['Aircon regas','Aircon leak test','Compressor','Condenser','Radiator','Radiator hoses','Cooling fan','Heater matrix','Overheating diagnosis'],
+'Exhaust and fuel':['Exhaust repair','Catalytic converter','Muffler','Exhaust gasket','Fuel pump','Fuel injectors','Fuel tank repair','Lambda sensor'],
+'Body and glass':['Windscreen replacement','Dent repair','Bumper repair','Panel respray','Mirror replacement','Door lock repair','Seal and rubber replacement'],
+'Diagnostics and inspection':['Full diagnostic scan','Warning light diagnosis','Pre-purchase inspection','Roadworthy inspection','Road test','Noise diagnosis','Fault code clear and retest','Vehicle health check']};
+function procPick(){
+  var h='<h5>Procedures to carry out</h5><input class="fld" id="pQ" placeholder="Search procedures" oninput="procFilter()"><div id="pBox" style="max-height:220px;overflow:auto;margin-bottom:8px">';
+  Object.keys(PROCS).forEach(function(c){h+='<details class="det" style="margin:4px 0"><summary style="cursor:pointer"><b>'+esc(c)+'</b> ('+PROCS[c].length+')</summary>'+PROCS[c].map(function(p){return '<label class="pl" style="display:block;padding:3px 0"><input type="checkbox" class="pc" value="'+esc(p)+'"> '+esc(p)+'</label>'}).join('')+'</details>'});
+  return h+'</div><input class="fld" id="pOther" placeholder="Other procedures (separate with commas)">';
+}
+function procFilter(){
+  var q=$('pQ').value.toLowerCase().trim();
+  document.querySelectorAll('#pBox details').forEach(function(d){var any=false;d.querySelectorAll('.pl').forEach(function(l){var m=!q||l.textContent.toLowerCase().indexOf(q)>-1;l.style.display=m?'block':'none';if(m)any=true});d.style.display=any?'':'none';d.open=!!q&&any});
+}
+function pickedProcs(){
+  var a=[];document.querySelectorAll('.pc:checked').forEach(function(c){a.push({n:c.value,done:false})});
+  var o=$('pOther')?$('pOther').value:'';o.split(',').forEach(function(s){s=s.trim();if(s)a.push({n:s,done:false})});
+  return a;
+}
+function procList(j){
+  if(!j.procs||!j.procs.length)return '';
+  return '<h5>Procedures</h5>'+j.procs.map(function(p,i){return '<label style="display:block;padding:3px 0"><input type="checkbox" '+(p.done?'checked ':'')+'onchange="procTick('+j.id+','+i+')"> '+esc(p.n)+'</label>'}).join('');
+}
+function procTick(id,i){var j=find(id);if(j&&j.procs&&j.procs[i])j.procs[i].done=!j.procs[i].done}
+function saveCard(){
+  var g=function(i){return $(i).value.trim()};
+  var make=g('vMake'),model=g('vModel'),reg=g('vReg').toUpperCase(),name=g('cName'),comp=g('jCompl');
+  if(nvMode==='ret'&&!nvSel){alert('Search for the vehicle and pick it from the results first.');return}
+  if(!name||!make||!model||!reg||!comp){alert('Please fill in the customer name, vehicle make, model and registration, and the customer complaint.');return}
+  jcn++;
+  jobs.push({id:nid++,reg:make+' '+model+' \u00b7 '+reg,title:g('jType')+' \u00b7 '+(comp.length>40?comp.slice(0,40)+'\u2026':comp),status:'new',
+   num:'JC-'+jcn,
+   cust:{name:name,phone:g('cPhone')},
+   veh:{ret:nvMode==='ret'&&!!nvSel,make:make,model:model,year:g('vYear'),reg:reg,vin:g('vVin'),odo:g('vOdo'),fuel:g('vFuel'),dmg:g('vDmg')},
+   job:{type:g('jType'),pri:g('jPri'),due:g('jDue'),complaint:comp},procs:pickedProcs()});
+  var asg=$('jAsg')?$('jAsg').value:'';
+  if(asg){var nj=jobs[jobs.length-1];nj.mech=asg;nj.status='claimed';nj.chk=[false,false,false,false];nj.photos=0;nj.parts=[];nj.note='';nj.work=0;nj.wait=0}
+  closeJob();render();
+}
+function cardInfo(j,open){
+  if(!j.cust)return '';
+  var v=j.veh,b=j.job;
+  return '<details class="det" style="margin-top:8px"'+(open?' open':'')+'><summary style="cursor:pointer">'+esc(j.num)+' \u00b7 '+(v.ret?'Returning vehicle':'New vehicle')+' \u00b7 job card details</summary>'+
+   '<h5>Customer</h5><p>'+esc(j.cust.name)+(j.cust.phone?' \u00b7 '+esc(j.cust.phone):'')+'</p>'+
+   '<h5>Vehicle</h5><p>'+esc(v.make+' '+v.model)+(v.year?' ('+esc(v.year)+')':'')+' \u00b7 '+esc(v.reg)+'</p>'+(v.vin?'<p>VIN: '+esc(v.vin)+'</p>':'')+((v.odo||v.fuel)?'<p>'+(v.odo?'Odometer: '+esc(v.odo)+' km':'')+(v.odo&&v.fuel?' \u00b7 ':'')+(v.fuel?'Fuel: '+esc(v.fuel):'')+'</p>':'')+(v.dmg?'<p>Existing damage: '+esc(v.dmg)+'</p>':'')+
+   procList(j)+'<h5>Job</h5><p>'+esc(b.type)+' \u00b7 Priority: '+esc(b.pri)+(b.due?' \u00b7 Promised: '+esc(b.due):'')+'</p><p>Complaint: '+esc(b.complaint)+'</p><button class="btn alt" style="margin:6px 0 0" onclick="goVeh(\''+vkey(v.reg)+'\')">Vehicle history</button></details>';
+}
+function mkForm(j){
+  return {findings:'',work:'',hours:(workMs(j)/3600000).toFixed(2),rate:'450',parts:(j.parts||[]).map(function(n){return {n:n,pn:'',q:'1',p:''}}),quote:'',qok:false,authName:'',auth:false,qc:false,next:'',nextTypes:[],nextMonths:'6',nextKm:''};
+}
+function fset(id,k,v){var j=find(id);if(k==='draft')j.draft=v;else j.form[k]=v;totals(id)}
+function fpart(id,i,k,v){find(id).form.parts[i][k]=v;totals(id)}
+function fchk(id,k,el){find(id).form[k]=el.checked}
+function calc(j){
+  var f=j.form,pt=0;
+  f.parts.forEach(function(p){pt+=(parseFloat(p.q)||0)*(parseFloat(p.p)||0)});
+  var lab=(parseFloat(f.hours)||0)*(parseFloat(f.rate)||0),sub=pt+lab,vat=sub*0.15;
+  return {pt:pt,lab:lab,vat:vat,tot:sub+vat};
+}
+function totals(id){
+  var j=find(id),el=document.getElementById('tot'+id);
+  if(!el||!j||!j.form)return;
+  var c=calc(j);
+  el.innerHTML='Parts '+money(c.pt)+' \u00b7 Labour '+money(c.lab)+'<br>VAT (15%) '+money(c.vat)+'<br><b>Total '+money(c.tot)+'</b>';
+}
+function reviewForm(j){
+  var f=j.form,id=j.id;
+  var inp=function(k,ph,type){return '<input class="fld" placeholder="'+ph+'" value="'+esc(f[k])+'"'+(type?' type="'+type+'"':'')+' oninput="fset('+id+',\''+k+'\',this.value)">'};
+  var ta=function(k,ph,r){return '<textarea class="fld" rows="'+r+'" placeholder="'+ph+'" oninput="fset('+id+',\''+k+'\',this.value)">'+esc(f[k])+'</textarea>'};
+  var ck=function(k,label){return '<label style="display:block;padding:2px 0"><input type="checkbox" '+(f[k]?'checked ':'')+'onchange="fchk('+id+',\''+k+'\',this)"> '+label+'</label>'};
+  var lb=function(t){return '<label style="font-size:11px;color:var(--muted)">'+t+'</label>'};
+  var h='<div class="det"><h5>Work done</h5>'+ta('findings','Findings',2)+ta('work','Work carried out (required)',3)+lb('Labour hours')+inp('hours','Hours','number');
+  h+='<h5>Parts and costs</h5>';
+  f.parts.forEach(function(p,i){
+    h+='<div class="row2"><input class="fld" placeholder="Part" value="'+esc(p.n)+'" oninput="fpart('+id+','+i+',\'n\',this.value)"><input class="fld" placeholder="Part no." value="'+esc(p.pn)+'" oninput="fpart('+id+','+i+',\'pn\',this.value)"></div><div class="row2"><input class="fld" type="number" placeholder="Qty" value="'+esc(p.q)+'" oninput="fpart('+id+','+i+',\'q\',this.value)"></div>';
+  });
+  h+='<button class="btn alt" style="margin:0 0 8px" onclick="act('+id+',\'addpart\')">+ Add part</button>';
+  
+  h+='<h5>Sign-off</h5><p>Photos taken: '+(j.photos||0)+'</p>'+ck('qc','Quality check completed')+ck('auth','Customer has authorised the work')+inp('authName','Customer signature (type full name)')+nextBlock(f,id)+'</div>';
+  return h;
+}
+function doneInfo(j){
+  var f=j.form;
+  if(!f||j.status!=='done')return '';
+  var c=calc(j);
+  return '<div class="det"><h5>Work done</h5>'+(f.findings?'<p>Findings: '+esc(f.findings)+'</p>':'')+'<p>'+esc(f.work)+'</p><p>Labour: '+esc(f.hours)+' h</p>'+
+   '<h5>Parts used</h5>'+(f.parts.length?f.parts.map(function(p){return '<p>'+esc(p.q)+' \u00d7 '+esc(p.n)+(p.pn?' ('+esc(p.pn)+')':'')+'</p>'}).join(''):'<p>No parts</p>')+
+   '<h5>Sign-off</h5><p>Quality check: '+(f.qc?'done':'not done')+'</p><p>Customer authorised: '+(f.auth?'yes':'no')+(f.authName?' \u00b7 '+esc(f.authName):'')+'</p>'+((f.nextTypes&&f.nextTypes.length)?'<p>Next maintenance: '+esc(f.nextTypes.join(', '))+' within '+esc(f.nextMonths)+' months'+(f.nextKm?' or at '+esc(f.nextKm)+' km':'')+'</p>':'')+'</div>';
+}
+var bset={rate:450,vat:15,terms:14},bView='inv',iid=4,qid=2;
+var invs=[
+ {id:3,num:'INV-2003',jobId:5,cust:'Mr. Dlamini',veh:'Toyota Yaris \u00b7 GH88 XYZ',lines:[{d:'Labour',q:1.1,p:450},{d:'Battery 60Ah',q:1,p:1650}],disc:0,st:'Sent',pay:[],issued:'2026-10-12',due:'2026-10-26'},
+ {id:2,num:'INV-2002',jobId:0,cust:'Mrs. Naidoo',veh:'VW Polo \u00b7 CA 456 789',lines:[{d:'Labour',q:2,p:450},{d:'Front brake pads',q:1,p:850}],disc:5,st:'Sent',pay:[{amt:1000,m:'Card',d:'2026-10-09'}],issued:'2026-10-08',due:'2026-10-22'},
+ {id:1,num:'INV-2001',jobId:0,cust:'Mr. Khumalo',veh:'Ford Ranger \u00b7 DX 12 GP',lines:[{d:'Service',q:1,p:1850}],disc:0,st:'Sent',pay:[],issued:'2026-09-20',due:'2026-10-04'}
+];
+var quotes=[{id:1,num:'QT-3001',cust:'Mrs. Naidoo',veh:'VW Polo \u00b7 CA 456 789',desc:'Clutch replacement',amt:6800,st:'Pending'}];
+function today(){return new Date().toISOString().slice(0,10)}
+function addDays(d,n){var x=new Date(d);x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)}
+function getInv(id){return invs.filter(function(v){return v.id===id})[0]}
+function partPrice(n){var o=orders.filter(function(x){return x.name===n})[0];return o?parseInt(o.price.replace(/[^0-9]/g,''),10):0}
+function makeInvoice(j){
+  var f=j.form||{},h=parseFloat(f.hours)||0,L=[],n=iid++;
+  if(h>0)L.push({d:'Labour',q:h,p:bset.rate});
+  (f.parts||[]).forEach(function(p){if(p.n)L.push({d:p.n+(p.pn?' ('+p.pn+')':''),q:parseFloat(p.q)||1,p:partPrice(p.n)})});
+  if(j.extra&&j.extra.status==='approved')L.push({d:'Approved extra work: '+j.extra.fix,q:1,p:j.extra.price});
+  invs.unshift({id:n,num:'INV-'+(2000+n),jobId:j.id,cust:j.cust?j.cust.name:'Walk-in customer',veh:j.reg,lines:L,disc:0,st:'Draft',pay:[],issued:today(),due:addDays(today(),bset.terms)});
+  renderBilling();
+}
+function itot(v){
+  var s=0,pd=0;
+  v.lines.forEach(function(l){s+=(parseFloat(l.q)||0)*(parseFloat(l.p)||0)});
+  v.pay.forEach(function(p){pd+=p.amt});
+  var d=s*(parseFloat(v.disc)||0)/100,nt=s-d,vt=nt*bset.vat/100,t=nt+vt;
+  return {s:s,d:d,vt:vt,t:t,pd:pd,bal:t-pd};
+}
+function ist(v){
+  var c=itot(v);
+  if(c.t>0&&c.bal<0.005)return 'Paid';
+  if(v.st==='Draft')return 'Draft';
+  if(v.due<today())return 'Overdue';
+  return c.pd>0?'Part paid':'Sent';
+}
+function note(t){$('sheet').innerHTML='<h4>'+t+'</h4><button class="btn" onclick="closeJob()">OK</button>';$('modal').classList.add('open')}
+function sendInv(id){
+  var v=getInv(id);
+  v.st='Sent';v.issued=today();v.due=addDays(today(),bset.terms);
+  renderBilling();
+  note('Invoice '+esc(v.num)+' sent to '+esc(v.cust)+' (demo)');
+}
+function itotals(id){
+  var v=getInv(id),c=itot(v),e=document.getElementById('itot');
+  if(e)e.innerHTML='Subtotal '+money(c.s)+(c.d?'<br>Discount -'+money(c.d):'')+'<br>VAT ('+bset.vat+'%) '+money(c.vt)+'<br><b>Total '+money(c.t)+'</b><br>Paid '+money(c.pd)+'<br><b>Balance due '+money(c.bal)+'</b>';
+  renderBilling();
+}
+function iset(id,i,k,val){getInv(id).lines[i][k]=val;itotals(id)}
+function idisc(id,val){getInv(id).disc=val;itotals(id)}
+function addLine(id){getInv(id).lines.push({d:'',q:1,p:0});openInv(id)}
+function recPay(id){
+  var v=getInv(id),c=itot(v),a=parseFloat($('payAmt').value)||0;
+  if(a<=0){alert('Enter an amount.');return}
+  if(a>c.bal+0.005)a=c.bal;
+  v.pay.push({amt:a,m:$('payMeth').value,d:today()});
+  openInv(id);
+}
+function openInv(id){
+  var v=getInv(id),s=ist(v),ed=s!=='Paid',c=itot(v),dis=ed?'':' disabled';
+  var h='<button class="btn alt" style="position:absolute;top:12px;right:12px;margin:0" onclick="closeJob()">Close</button><h4 style="padding-right:70px">'+esc(v.num)+' \u00b7 '+s+'</h4><p style="color:var(--muted);font-size:12px">'+esc(v.cust)+' \u00b7 '+esc(v.veh)+'<br>Issued '+v.issued+' \u00b7 Due '+v.due+'</p><div class="det"><h5>Line items (description, qty, unit price R)</h5>';
+  v.lines.forEach(function(l,i){
+    h+='<div class="row2"><input class="fld" style="flex:2" value="'+esc(l.d)+'"'+dis+' oninput="iset('+id+','+i+',\'d\',this.value)"><input class="fld" type="number" value="'+l.q+'"'+dis+' oninput="iset('+id+','+i+',\'q\',this.value)"><input class="fld" type="number" value="'+l.p+'"'+dis+' oninput="iset('+id+','+i+',\'p\',this.value)"></div>';
+  });
+  if(ed)h+='<button class="btn alt" style="margin:0 0 8px" onclick="addLine('+id+')">+ Add line</button>';
+  h+='<label style="font-size:11px;color:var(--muted)">Discount (%)</label><input class="fld" type="number" value="'+v.disc+'"'+dis+' oninput="idisc('+id+',this.value)"><div id="itot" class="note" style="font-style:normal;margin-bottom:8px"></div>';
+  if(v.pay.length)h+='<h5>Payments</h5>'+v.pay.map(function(p){return '<p>'+p.d+' \u00b7 '+p.m+' \u00b7 '+money(p.amt)+'</p>'}).join('');
+  if(v.st==='Draft')h+='<button class="btn ok" onclick="sendInv('+id+')">Send to customer</button>';
+  else if(c.bal>0.005)h+='<h5>Record payment</h5><div class="row2"><input class="fld" id="payAmt" type="number" value="'+c.bal.toFixed(2)+'"><select class="fld" id="payMeth"><option>EFT</option><option>Card</option><option>Cash</option></select></div><button class="btn ok" onclick="recPay('+id+')">Record payment</button>';
+  h+='<button class="btn alt" onclick="invPrint('+id+')">Print / PDF</button>';
+  $('sheet').innerHTML=h+'</div>';
+  $('modal').classList.add('open');
+  itotals(id);
+}
+function bTab(t){bView=t;renderBilling()}
+function newQuote(){
+  var g=function(i){return $(i).value.trim()},amt=parseFloat(g('qAmt'))||0;
+  if(!g('qCust')||!g('qDesc')||amt<=0){alert('Please fill in the customer, the work description and an amount.');return}
+  var n=qid++;
+  quotes.unshift({id:n,num:'QT-'+(3000+n),cust:g('qCust'),veh:g('qVeh'),desc:g('qDesc'),amt:amt,st:'Pending'});
+  renderBilling();
+}
+function qAct(id,st){quotes.filter(function(q){return q.id===id})[0].st=st;renderBilling()}
+function qInv(id){
+  var q=quotes.filter(function(x){return x.id===id})[0],n=iid++;
+  q.st='Invoiced';
+  invs.unshift({id:n,num:'INV-'+(2000+n),jobId:0,cust:q.cust,veh:q.veh,lines:[{d:q.desc,q:1,p:q.amt}],disc:0,st:'Draft',pay:[],issued:today(),due:addDays(today(),bset.terms)});
+  bView='inv';renderBilling();
+}
+function invList(){
+  return '<div class="cols"><div class="col" style="max-width:640px">'+(invs.map(function(v){
+    var c=itot(v),s=ist(v),cls={Draft:'',Sent:'progress','Part paid':'waiting',Paid:'done',Overdue:'new'}[s];
+    return '<div class="card '+cls+'"><h4>'+esc(v.num)+' \u00b7 '+esc(v.cust)+'</h4><p>'+esc(v.veh)+'</p><p>'+s+' \u00b7 Total '+money(c.t)+' \u00b7 Balance '+money(c.bal)+' \u00b7 Due '+v.due+'</p><button class="btn" onclick="openInv('+v.id+')">Open</button><button class="btn alt" onclick="invPrint('+v.id+')">Print / PDF</button>'+(v.st==='Draft'?'<button class="btn ok" onclick="sendInv('+v.id+')">Send to customer</button>':'')+'</div>';
+  }).join('')||'<div class="empty">No invoices yet.</div>')+'</div></div>';
+}
+function quoList(){
+  var f='<div class="form" style="flex-direction:column"><div class="row2"><input class="fld" id="qCust" placeholder="Customer name"><input class="fld" id="qVeh" placeholder="Vehicle"></div><div class="row2"><input class="fld" id="qDesc" placeholder="Work description"><input class="fld" id="qAmt" type="number" placeholder="Amount (R, excl. VAT)"></div><button class="btn" style="margin:0;align-self:flex-start" onclick="newQuote()">+ Create quote</button></div>';
+  return f+'<div class="cols"><div class="col" style="max-width:640px">'+quotes.map(function(q){
+    var cls={Pending:'waiting',Approved:'progress',Declined:'new',Invoiced:'done'}[q.st];
+    return '<div class="card '+cls+'"><h4>'+esc(q.num)+' \u00b7 '+esc(q.cust)+'</h4><p>'+esc(q.veh)+'</p><p>'+esc(q.desc)+' \u00b7 '+money(q.amt)+' excl. VAT</p><p>'+q.st+'</p>'+(q.st==='Pending'?'<button class="btn ok" onclick="qAct('+q.id+',\'Approved\')">Approve</button><button class="btn alt" onclick="qAct('+q.id+',\'Declined\')">Decline</button>':'')+(q.st==='Approved'?'<button class="btn" onclick="qInv('+q.id+')">Create invoice</button>':'')+'</div>';
+  }).join('')+'</div></div>';
+}
+function setForm(){
+  var r=function(k,l,v){return '<label style="font-size:11px;color:var(--muted)">'+l+'</label><input class="fld" type="number" value="'+v+'" oninput="bset.'+k+'=parseFloat(this.value)||0">'};
+  return '<div class="panel" style="max-width:420px"><h2>Billing settings</h2>'+r('rate','Labour rate (R per hour)',bset.rate)+r('vat','VAT (%)',bset.vat)+r('terms','Payment terms (days)',bset.terms)+'<p class="small">New invoices use these. VAT applies to every invoice.</p></div>';
+}
+function renderBilling(){
+  var el=document.getElementById('billRoot');
+  if(!el)return;
+  var O=0,OD=0,PD=0;
+  invs.forEach(function(v){var c=itot(v);PD+=c.pd;if(v.st!=='Draft'){O+=c.bal;if(ist(v)==='Overdue')OD+=c.bal}});
+  var pq=quotes.filter(function(q){return q.st==='Pending'}).length;
+  var h='<div class="stats">'+[['Outstanding',money(O)],['Overdue',money(OD)],['Paid to date',money(PD)],['Quotes pending',pq]].map(function(s){return '<div class="stat"><div class="num" style="font-size:18px">'+s[1]+'</div><div class="label">'+s[0]+'</div></div>'}).join('')+'</div>';
+  h+='<div class="add" style="margin-bottom:14px">'+[['inv','Invoices'],['quo','Quotes'],['set','Settings']].map(function(t){return '<button class="btn'+(bView===t[0]?'':' alt')+'" style="margin:0" onclick="bTab(\''+t[0]+'\')">'+t[1]+'</button>'}).join('')+'</div>';
+  h+=bView==='inv'?invList():bView==='quo'?quoList():setForm();
+  el.innerHTML=h;
+}
+var db=null,vehDocs={},vehOpen=null;
+function vkey(r){return String(r||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+function startDb(){
+  if(!window.claude||!window.claude.use)return;
+  window.claude.use('db').then(function(d){
+    if(!d){dbReady=true;return}
+    db=d;
+    db.collection('accounts').onSnapshot(function(snap){
+      var a=[];
+      snap.docs.forEach(function(s){a.push(s.data())});
+      accts=a;dbReady=true;renderDir();
+      if(curUser&&curUser.role==='mechanic'&&!findAcct(curUser.email))doLogout();
+      if(curUser&&curUser.role==='mechanic'){var na=findAcct(curUser.email);if(na&&JSON.stringify(na.perms||null)!==JSON.stringify(curUser.perms||null)){curUser=na;permRefresh()}}
+      var sv=document.getElementById('staff');
+      if(sv&&sv.classList.contains('active'))renderStaff();
+      if(window._inviteTokWait){var r=findLinkTok(window._inviteTokWait);window._inviteTokWait=null;if(r&&r.link.exp>Date.now()){window._pendingLink=r;suShow('mech');document.getElementById('mcEmail').value=r.link.email;document.getElementById('mcHint').textContent='You were invited by email, so you will join your workshop automatically.'}}
+    },function(e){dbReady=true;console.error(e)});
+  }).catch(function(){dbReady=true});
+}
+function saveVisit(j){
+  var p=String(j.reg).split(' \u00b7 '),v=j.veh||{},f=j.form||{},c=j.cust||{};
+  var reg=(v.reg||p[1]||p[0]).toUpperCase(),key=vkey(reg);
+  if(!key)return;
+  var old=vehDocs[key],doc=old?JSON.parse(JSON.stringify(old)):{reg:reg,make:v.make||p[0],model:v.model||'',year:v.year||'',vin:v.vin||'',customer:c.name||'',phone:c.phone||'',visits:[]};
+  if(!doc.vin&&v.vin)doc.vin=v.vin;
+  if(c.name)doc.customer=c.name;
+  doc.visits.push({date:new Date().toISOString().slice(0,10),num:j.num||'',type:(j.job&&j.job.type)||'Repair',complaint:(j.job&&j.job.complaint)||j.title,findings:f.findings||'',work:f.work||'',hours:f.hours||'',parts:(f.parts||[]).filter(function(x){return x.n}).map(function(x){return {n:x.n,pn:x.pn||'',q:x.q||'1'}}),mechanic:j.mech||'',odo:v.odo||'',fuel:v.fuel||'',damage:v.dmg||'',signed:f.authName||'',inv:invs[0]?invs[0].num:''});
+  if(f.nextTypes&&f.nextTypes.length)doc.nextSvc={type:f.nextTypes.join(', '),types:f.nextTypes.slice(),due:addMonthsTo(today(),parseInt(f.nextMonths,10)||6),km:f.nextKm||''};
+  vehDocs[key]=doc;vehFilterOpts();
+  renderVeh();
+  if(db&&vehCol)db.doc(vehCol+'/'+key).set(doc).catch(function(e){console.error(e)});
+}
+function lookupVeh(){
+  var el=document.getElementById('vHist'),r=$('vReg').value,d=vehDocs[vkey(r)];
+  if(!el)return;
+  if(!d){el.textContent=vkey(r).length>3?'No previous visits on record for this vehicle.':'';return}
+  
+  
+  var l=d.visits[d.visits.length-1];
+  el.innerHTML='This registration is already on record. <button class="btn alt" style="margin:4px 0 0" onclick="pickVeh(\''+vkey(r)+'\')">Use as returning vehicle</button>';
+}
+function renderVeh(){
+  var root=document.getElementById('vehRoot'),bar=document.getElementById('vehBar');
+  if(!root)return;
+  if(vehOpen&&vehDocs[vehOpen]){
+    if(bar)bar.style.display='none';
+    var d=vehDocs[vehOpen],vs=d.visits.slice().reverse(),hrs=0;
+    d.visits.forEach(function(x){hrs+=parseFloat(x.hours)||0});
+    var last=vs[0]||{};
+    var h='<button class="btn alt" onclick="vehOpen=null;renderVeh()">\u2190 All vehicles</button><h2 style="margin-top:12px">'+esc(d.reg)+' \u00b7 '+esc((d.make+' '+d.model).trim())+(d.year?' ('+esc(d.year)+')':'')+'</h2>';
+    h+='<p style="font-size:12px;color:var(--muted)">'+esc(d.customer||'No customer on record')+(d.phone?' \u00b7 '+esc(d.phone):'')+(d.vin?' \u00b7 VIN '+esc(d.vin):'')+'</p>';
+    h+=nextBanner(d);h+='<div class="stats" style="margin-top:12px">'+[['Visits',d.visits.length],['Last service',last.date||'-'],['Last odometer',last.odo?esc(last.odo)+' km':'-'],['Labour hours',hrs.toFixed(1)]].map(function(s){return '<div class="stat"><div class="num" style="font-size:18px">'+s[1]+'</div><div class="label">'+s[0]+'</div></div>'}).join('')+'</div>';
+    h+='<h2>Service history</h2><div class="cols"><div class="col" style="max-width:640px">'+vs.map(function(x){
+      return '<div class="card done"><h4>'+esc(x.date)+' \u00b7 '+esc(x.type)+(x.num?' \u00b7 '+esc(x.num):'')+'</h4><p>Complaint: '+esc(x.complaint||'-')+'</p>'+(x.findings?'<p>Findings: '+esc(x.findings)+'</p>':'')+(x.work?'<p>Work done: '+esc(x.work)+'</p>':'')+((x.parts&&x.parts.length)?'<p style="margin-top:4px">'+x.parts.map(function(p){return '<span class="chip">'+esc(p.q)+' \u00d7 '+esc(p.n)+(p.pn?' ('+esc(p.pn)+')':'')+'</span>'}).join('')+'</p>':'')+'<p style="margin-top:4px">'+[x.mechanic,x.odo?x.odo+' km':'',x.hours?x.hours+' h':'',x.inv].filter(Boolean).map(function(t){return esc(t)}).join(' \u00b7 ')+'</p>'+'</div>';
+    }).join('')+'</div></div>';
+    root.innerHTML=h;
+    return;
+  }
+  vehOpen=null;
+  if(bar)bar.style.display='block';
+  var q=($('vehSearch').value||'').toLowerCase().trim();
+  var keys=vehKeys();$('vehCount').textContent=keys.length+' of '+Object.keys(vehDocs).length+' vehicles';
+  root.innerHTML=keys.length?'<div class="cols"><div class="col" style="max-width:640px">'+keys.map(function(k){
+    var d=vehDocs[k],l=d.visits[d.visits.length-1]||{};
+    return '<div class="card"><h4>'+esc(d.reg)+' \u00b7 '+esc((d.make+' '+d.model).trim())+'</h4><p>'+esc(d.customer||'')+'</p><p>'+d.visits.length+' visit'+(d.visits.length===1?'':'s')+' \u00b7 last service '+esc(l.date||'-')+'</p>'+(d.nextSvc?'<p>Next: '+esc(d.nextSvc.type)+' by '+esc(d.nextSvc.due)+'</p>':'')+'<button class="btn" onclick="vehOpen=\''+k+'\';renderVeh()">View history</button></div>';
+  }).join('')+'</div></div>':'<div class="empty">'+(vehFiltered()?'No vehicles match your search and filters.':'No vehicles on record yet. Completed jobs are added to the history automatically.')+'</div>';
+}
+function goVeh(k){
+  closeJob();
+  var b=[].slice.call(document.querySelectorAll('nav button')).filter(function(x){return x.getAttribute('data-t')==='Vehicles'})[0];
+  if(b)show('veh',b);
+  vehOpen=k;
+  renderVeh();
+}
+function typeToggle(){
+  var b=function(m,l){return '<button class="btn'+(nvMode===m?'':' alt')+'" style="margin:0 6px 8px 0" onclick="newCard(\''+m+'\')">'+l+'</button>'};
+  var h='<div>'+b('new','New vehicle')+b('ret','Returning vehicle')+'</div>';
+  if(nvMode==='ret')h+='<input class="fld" id="rSearch" placeholder="Search registration, make, model or customer" oninput="retResults()"><div id="rRes"></div><div id="rInfo" class="small" style="margin:0 0 8px"></div>';
+  return h;
+}
+function retResults(){
+  var q=$('rSearch').value.toLowerCase().trim(),el=$('rRes');
+  if(!q){el.innerHTML='';return}
+  var ks=Object.keys(vehDocs).filter(function(k){var d=vehDocs[k];return [d.reg,d.make,d.model,d.customer].join(' ').toLowerCase().indexOf(q)>-1}).slice(0,5);
+  el.innerHTML=ks.length?ks.map(function(k){var d=vehDocs[k];return '<div class="minicard" style="cursor:pointer" onclick="pickVeh(\''+k+'\')"><span>'+esc(d.reg)+' \u00b7 '+esc((d.make+' '+d.model).trim())+'</span><b>'+esc(d.customer||'')+'</b></div>'}).join(''):'<div class="empty">No matching vehicle on record. Switch to New vehicle.</div>';
+}
+function pickVeh(k){
+  var d=vehDocs[k];
+  if(!d)return;
+  if(nvMode!=='ret')newCard('ret');
+  nvSel=k;
+  var set=function(i,v,ro){var e=$(i);if(e){e.value=v||'';if(ro)e.readOnly=true}};
+  set('cName',d.customer);set('cPhone',d.phone);set('vMake',d.make,1);set('vModel',d.model,1);set('vYear',d.year,1);set('vReg',d.reg,1);set('vVin',d.vin,1);
+  var l=d.visits[d.visits.length-1]||{};
+  $('rRes').innerHTML='';
+  $('rSearch').value=d.reg;
+  $('rInfo').textContent=d.visits.length+' previous visit'+(d.visits.length===1?'':'s')+' \u00b7 last service '+(l.date||'-')+(l.type?' ('+l.type+')':'')+(l.odo?' \u00b7 '+l.odo+' km':'');
+}
+function fillOpts(id,label,vals){
+  var el=$(id),cur=el.value,u=vals.filter(function(v,i){return v&&vals.indexOf(v)===i}).sort();
+  el.innerHTML='<option value="">'+label+'</option>'+u.map(function(v){return '<option>'+esc(v)+'</option>'}).join('');
+  if(u.indexOf(cur)>-1)el.value=cur;
+}
+function vehFilterOpts(){
+  var mk=[],cu=[],me=[];
+  Object.keys(vehDocs).forEach(function(k){var d=vehDocs[k];mk.push(d.make);cu.push(d.customer);(d.visits||[]).forEach(function(v){me.push(v.mechanic)})});
+  fillOpts('fMake','Any make',mk);fillOpts('fCust','Any customer',cu);fillOpts('fMech','Any mechanic',me);
+}
+function vv(i){var e=$(i);return e?e.value:''}
+var VF=['vehSearch','fMake','fModel','fCust','fMech','fYearA','fYearB','fType','fMin','fOdoA','fOdoB','fFrom','fTo','fIdle','fPart','fWord','fNType','fDue'];
+function vehFiltered(){return VF.some(function(i){return vv(i)!==''})||$('fNext').checked||$('fDmg').checked||$('fOver').checked}
+function addMonths(m){var x=new Date();x.setMonth(x.getMonth()-m);return x.toISOString().slice(0,10)}
+function clearVehFilters(){
+  VF.forEach(function(i){$(i).value=''});
+  $('fNext').checked=false;$('fDmg').checked=false;$('fOver').checked=false;$('fSort').value='recent';
+  renderVeh();
+}
+function vehKeys(){
+  var q=vv('vehSearch').toLowerCase().trim(),mk=vv('fMake'),md=vv('fModel').toLowerCase().trim(),cu=vv('fCust'),me=vv('fMech'),ya=parseInt(vv('fYearA'),10),yb=parseInt(vv('fYearB'),10),ty=vv('fType'),mn=parseInt(vv('fMin'),10),oa=parseFloat(vv('fOdoA')),ob=parseFloat(vv('fOdoB')),fr=vv('fFrom'),to=vv('fTo'),idle=parseFloat(vv('fIdle')),pt=vv('fPart').toLowerCase().trim(),wd=vv('fWord').toLowerCase().trim(),nx=$('fNext').checked,dm=$('fDmg').checked,nt=vv('fNType'),du=parseFloat(vv('fDue')),ov=$('fOver').checked;
+  var cut=idle>0?addMonths(idle):'';
+  var ks=Object.keys(vehDocs).filter(function(k){
+    var d=vehDocs[k],vs=d.visits||[],l=vs[vs.length-1]||{},yr=parseInt(d.year,10),od=parseFloat(l.odo);
+    if(q&&[d.reg,d.make,d.model,d.vin,d.customer].join(' ').toLowerCase().indexOf(q)<0)return false;
+    if(mk&&d.make!==mk)return false;
+    if(md&&(d.model||'').toLowerCase().indexOf(md)<0)return false;
+    if(cu&&d.customer!==cu)return false;
+    if(me&&!vs.some(function(v){return v.mechanic===me}))return false;
+    if(ya&&!(yr>=ya))return false;
+    if(yb&&!(yr<=yb))return false;
+    if(ty&&!vs.some(function(v){return v.type===ty}))return false;
+    if(mn&&vs.length<mn)return false;
+    if(!isNaN(oa)&&!(od>=oa))return false;
+    if(!isNaN(ob)&&!(od<=ob))return false;
+    if((fr||to)&&!vs.some(function(v){return (!fr||v.date>=fr)&&(!to||v.date<=to)}))return false;
+    if(cut&&!(l.date&&l.date<cut))return false;
+    if(pt&&!vs.some(function(v){return (v.parts||[]).some(function(p){return (p.n+' '+(p.pn||'')).toLowerCase().indexOf(pt)>-1})}))return false;
+    if(wd&&!vs.some(function(v){return [v.complaint,v.findings,v.work].join(' ').toLowerCase().indexOf(wd)>-1}))return false;
+    if(nx&&!d.nextSvc)return false;
+    if(nt&&!(d.nextSvc&&(d.nextSvc.types||[d.nextSvc.type]).indexOf(nt)>-1))return false;
+    if(!isNaN(du)&&!(d.nextSvc&&d.nextSvc.due<=addDays(today(),du)))return false;
+    if(ov&&!(d.nextSvc&&d.nextSvc.due<today()))return false;
+    if(dm&&!vs.some(function(v){return v.damage}))return false;
+    return true;
+  });
+  var s=vv('fSort')||'recent',last=function(k){var v=vehDocs[k].visits||[];return v[v.length-1]||{}};
+  ks.sort(function(a,b){
+    if(s==='oldest')return (last(a).date||'').localeCompare(last(b).date||'');
+    if(s==='visits')return vehDocs[b].visits.length-vehDocs[a].visits.length;
+    if(s==='reg')return vehDocs[a].reg.localeCompare(vehDocs[b].reg);
+    if(s==='odo')return (parseFloat(last(b).odo)||0)-(parseFloat(last(a).odo)||0);
+    if(s==='due')return (vehDocs[a].nextSvc?vehDocs[a].nextSvc.due:'9999').localeCompare(vehDocs[b].nextSvc?vehDocs[b].nextSvc.due:'9999');
+    if(s==='year')return (parseInt(vehDocs[b].year,10)||0)-(parseInt(vehDocs[a].year,10)||0);
+    return (last(b).date||'').localeCompare(last(a).date||'');
+  });
+  return ks;
+}
+function addMonthsTo(d,m){var x=new Date(d);x.setMonth(x.getMonth()+m);return x.toISOString().slice(0,10)}
+function nextBlock(f,id){
+  var T=['Oil and filter service','Full service','Brake inspection','Timing belt replacement','Tyre rotation and alignment','Coolant flush','Gearbox service','Aircon service','Spark plugs'];
+  var M=[['1','1 month'],['3','3 months'],['6','6 months'],['9','9 months'],['12','12 months'],['24','24 months']];
+  var o=function(a,sel){return a.map(function(x){return '<option value="'+esc(x[0])+'"'+(sel===x[0]?' selected':'')+'>'+esc(x[1])+'</option>'}).join('')};
+  return '<h5>Next maintenance service</h5><p class="small" style="margin:0 0 6px">Scheduled maintenance only. Select one or more. The car can still come in earlier.</p><div style="margin-bottom:8px">'+T.map(function(t){return '<label style="display:block;padding:2px 0"><input type="checkbox" '+((f.nextTypes||[]).indexOf(t)>-1?'checked ':'')+'onchange="ftog('+id+',\''+t+'\',this)"> '+esc(t)+'</label>'}).join('')+'</div><label style="font-size:11px;color:var(--muted)">Expected within</label><div class="row2"><select class="fld" onchange="fset('+id+',\'nextMonths\',this.value)">'+o(M,f.nextMonths)+'</select><input class="fld" type="number" placeholder="Or at odometer (km)" value="'+esc(f.nextKm)+'" oninput="fset('+id+',\'nextKm\',this.value)"></div>';
+}
+function nextBanner(d){
+  var n=d.nextSvc;
+  if(!n)return '<div class="note" style="margin-top:10px;font-style:normal">No maintenance service scheduled.</div>';
+  var od=n.due<today();
+  return '<div class="note" style="margin-top:10px;font-style:normal;border-left:4px solid '+(od?'#e24c4c':'var(--accent)')+'"><b>Next maintenance:</b> '+esc(n.type)+'<br>Expected by '+esc(n.due)+(n.km?' or at '+esc(n.km)+' km':'')+(od?' \u00b7 <b>overdue</b>':'')+'<br><span class="small">The car can still come in earlier.</span></div>';
+}
+var cthreads={},activeCust=null,cChan='WhatsApp',cVeh='',CL=[];
+var creplies=['Thanks, I will collect after 5.','Yes please go ahead.','Can I book for next week?','Thank you!'];
+var TPL=[
+ ['Ready for collection',function(n,v){return 'Hi '+n+', your '+v.label+' is ready for collection. We are open until 17:00.'}],
+ ['Extra work found',function(n,v){return 'Hi '+n+', we found extra work needed on your '+v.label+'. Can we send you a quote for approval?'}],
+ ['Waiting on parts',function(n,v){return 'Hi '+n+', your '+v.label+' is waiting on parts. We will update you as soon as they arrive.'}],
+ ['Invoice ready',function(n,v){return 'Hi '+n+', your invoice for the '+v.label+' is ready. Let us know how you would like to pay.'}],
+ ['Maintenance reminder',function(n,v){return v.next?'Hi '+n+', a friendly reminder: your '+v.label+' is due for '+v.next.type+' by '+v.next.due+'. Reply to book a slot, or bring it in earlier if you prefer.':'Hi '+n+', your '+v.label+' has no maintenance scheduled yet.'}]
+];
+function custList(){
+  var m={};
+  Object.keys(vehDocs).forEach(function(k){
+    var d=vehDocs[k];
+    if(!d.customer)return;
+    var c=m[d.customer]=m[d.customer]||{name:d.customer,phone:'',vehs:[]};
+    if(d.phone)c.phone=d.phone;
+    c.vehs.push({k:k,label:d.make+' '+d.model+' ('+d.reg+')',next:d.nextSvc||null});
+  });
+  jobs.forEach(function(j){
+    if(!j.cust||!j.cust.name||!j.veh)return;
+    var c=m[j.cust.name]=m[j.cust.name]||{name:j.cust.name,phone:'',vehs:[]},k=vkey(j.veh.reg);
+    if(!c.phone)c.phone=j.cust.phone||'';
+    if(k&&!c.vehs.some(function(v){return v.k===k}))c.vehs.push({k:k,label:j.veh.make+' '+j.veh.model+' ('+j.veh.reg+')',next:null});
+  });
+  return Object.keys(m).sort().map(function(n){return m[n]});
+}
+function openCust(i,vk,rem){
+  var c=CL[i];
+  activeCust=c.name;
+  cVeh=vk||(c.vehs[0]?c.vehs[0].k:'');
+  renderCust();
+  if(rem)tpl(4);
+}
+function curVeh(c){return c.vehs.filter(function(v){return v.k===cVeh})[0]||c.vehs[0]||{label:'vehicle',next:null}}
+function tpl(i){
+  var c=CL.filter(function(x){return x.name===activeCust})[0];
+  if(!c)return;
+  $('cIn').value=TPL[i][1](c.name,curVeh(c));
+  $('cIn').focus();
+}
+function cbubble(m){return '<div class="msg '+(m.me?'me':'them')+'">'+esc(m.t)+'<small>'+m.ch+' \u00b7 '+m.h+'</small></div>'}
+function sendCust(){
+  var inp=$('cIn'),t=inp.value.trim(),n=activeCust;
+  if(!t||!n)return;
+  inp.value='';
+  (cthreads[n]=cthreads[n]||[]).push({me:true,t:t,h:nowT(),ch:cChan});
+  renderCust();
+  setTimeout(function(){
+    (cthreads[n]=cthreads[n]||[]).push({me:false,t:creplies[Math.floor(Math.random()*creplies.length)],h:nowT(),ch:cChan});
+    if(activeCust===n)renderCust();
+  },2200);
+}
+function renderCust(){
+  var root=document.getElementById('custRoot');
+  if(!root)return;
+  var pi=document.getElementById('cIn'),pv=pi?pi.value:'',h='';
+  CL=custList();
+  var c=activeCust===null?null:CL.filter(function(x){return x.name===activeCust})[0];
+  if(!c){
+    activeCust=null;
+    var rem=[];
+    CL.forEach(function(cu,i){cu.vehs.forEach(function(v){if(v.next&&v.next.due<=addDays(today(),30))rem.push({i:i,c:cu,v:v})})});
+    h='<h2>Customers</h2>';
+    if(rem.length)h+='<div class="panel"><h2>Maintenance reminders</h2>'+rem.map(function(r){
+      var od=r.v.next.due<today();
+      return '<div class="minicard" style="display:block"><b>'+esc(r.c.name)+'</b> \u00b7 '+esc(r.v.label)+'<br><span>'+esc(r.v.next.type)+' \u00b7 '+(od?'overdue since ':'due ')+esc(r.v.next.due)+'</span><br><button class="btn" style="margin:6px 0 0" onclick="openCust('+r.i+',\''+r.v.k+'\',1)">Send reminder</button></div>';
+    }).join('')+'</div>';
+    h+='<div class="cols"><div class="col">'+(CL.map(function(cu,i){
+      var th=cthreads[cu.name]||[],last=th.length?th[th.length-1].t:'No messages yet';
+      return '<div class="card" style="cursor:pointer" onclick="openCust('+i+')"><h4>'+esc(cu.name)+'</h4><p>'+esc(cu.phone||'No phone on record')+' \u00b7 '+cu.vehs.length+' vehicle'+(cu.vehs.length===1?'':'s')+'</p><p style="margin-top:4px">'+esc(last.slice(0,60))+'</p></div>';
+    }).join('')||'<div class="empty">No customers yet.</div>')+'</div></div>';
+  } else {
+    var th=cthreads[c.name]||[];
+    var vo=c.vehs.map(function(v){return '<option value="'+v.k+'"'+(v.k===cVeh?' selected':'')+'>'+esc(v.label)+'</option>'}).join('');
+    h='<button class="btn alt" onclick="activeCust=null;renderCust()">\u2190 Back</button><h2 style="margin-top:12px">'+esc(c.name)+'</h2><p class="small" style="margin:0 0 8px">'+esc(c.phone||'No phone on record')+'</p>'+
+     '<div class="row2"><select class="fld" onchange="cVeh=this.value">'+vo+'</select><select class="fld" onchange="cChan=this.value">'+['WhatsApp','SMS','Email'].map(function(x){return '<option'+(x===cChan?' selected':'')+'>'+x+'</option>'}).join('')+'</select></div>'+
+     '<div style="margin-bottom:8px">'+TPL.map(function(t,i){return '<button class="btn alt" style="margin:0 6px 6px 0" onclick="tpl('+i+')">'+t[0]+'</button>'}).join('')+'</div>'+
+     '<div class="chat" id="cBox">'+(th.map(cbubble).join('')||'<div class="empty">No messages yet. Pick a template or type a message.</div>')+'</div>'+
+     '<div class="add"><input id="cIn" placeholder="Type a message" onkeydown="if(event.key===\'Enter\')sendCust()"><button class="btn" style="margin:0" onclick="sendCust()">Send</button></div>';
+  }
+  root.innerHTML=h;
+  var bx=document.getElementById('cBox');
+  if(bx)bx.scrollTop=bx.scrollHeight;
+  var ni=document.getElementById('cIn');
+  if(ni&&pv){ni.value=pv;ni.focus()}
+}
+var rec=null,recBtn=null;
+function stopDict(){
+  if(rec){try{rec.stop()}catch(e){}}
+  rec=null;
+  if(recBtn){recBtn.classList.remove('on');recBtn.textContent=recBtn._o||'\ud83c\udfa4'}
+  recBtn=null;
+}
+function dictate(btn,el){
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){note('Dictation is not supported in this browser. Use the microphone button on your phone keyboard instead.');return}
+  if(recBtn===btn){stopDict();return}
+  stopDict();
+  var r=new SR(),num=el.type==='number';
+  r.lang='en-ZA';r.continuous=true;r.interimResults=false;
+  r.onresult=function(ev){
+    if(!document.body.contains(el)){stopDict();return}
+    var t='';
+    for(var i=ev.resultIndex;i<ev.results.length;i++)if(ev.results[i].isFinal)t+=ev.results[i][0].transcript+' ';
+    t=t.trim();
+    if(!t)return;
+    if(num){var m=t.replace(/,/g,'.').replace(/\s/g,'').match(/\d+(\.\d+)?/);if(!m)return;el.value=m[0]}
+    else el.value=(el.value?el.value.replace(/\s+$/,'')+' ':'')+t;
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  r.onerror=function(e){
+    if(e.error==='not-allowed'||e.error==='service-not-allowed'){stopDict();note('The microphone is blocked here. Allow microphone access, or use the microphone button on your phone keyboard.')}
+  };
+  r.onend=function(){if(rec===r)stopDict()};
+  rec=r;recBtn=btn;btn._o=btn.textContent;
+  btn.classList.add('on');btn.textContent='\u23f9';
+  try{r.start()}catch(e){stopDict()}
+}
+function decorateMics(){
+  document.querySelectorAll('#mineList .rv textarea:not([id^="sum"]), #mineList .rv input.fld').forEach(function(el){
+    if(el.parentNode.classList.contains('dw'))return;
+    var w=document.createElement('div');
+    w.className='dw';
+    el.parentNode.insertBefore(w,el);
+    w.appendChild(el);
+    var b=document.createElement('button');
+    b.type='button';b.className='mic';b.title='Dictate';b.textContent='\ud83c\udfa4';
+    b.onclick=function(){dictate(b,el)};
+    w.appendChild(b);
+  });
+}
+function ftog(id,t,el){
+  var a=find(id).form.nextTypes,i=a.indexOf(t);
+  if(el.checked&&i<0)a.push(t);
+  if(!el.checked&&i>-1)a.splice(i,1);
+}
+function toggleSide(){
+  if(window.innerWidth<=760){document.body.classList.toggle('open');return}
+  var f=document.body.classList.toggle('fold');
+  try{localStorage.setItem('jcFold',f?'1':'0')}catch(e){}
+}
+var aiMsgs=[],aiVeh='',aiMem=[],aiBusy=false,aiSample=null,aiDb=null,aiUid=null,aiChain=Promise.resolve();
+var AI_CHIPS=[['Diagnose a fault','The vehicle has this problem: '],['Summarise history','Summarise the service history of this vehicle and flag anything I should check.'],['Explain a fault code','Explain this fault code and its usual causes: '],['Draft customer update','Write a short, friendly message to the customer about: '],['Suggest maintenance','Based on the history, what maintenance should be scheduled next?']];
+var AI_MEM_IDEAS=['Keep answers short','I mostly work on BMW and VW','Explain steps in order','Use South African English'];
+function startAi(){
+  if(!window.claude||!window.claude.use)return;
+  window.claude.use('sample').then(function(s){aiSample=s}).catch(function(){});
+  Promise.all([window.claude.use('user'),window.claude.use('db')]).then(function(r){
+    var u=r[0],d=r[1];
+    if(!u||!d)return;
+    return u.id().then(function(id){
+      if(!id)return;
+      aiUid=id;aiDb=d;
+      return d.doc('data/users/'+id+'/aimemory').get().then(function(s){
+        if(s.exists){aiMem=((s.data()||{}).notes||[]).slice(0,30)}
+        renderAi();
+      });
+    });
+  }).catch(function(){});
+}
+function saveMem(){
+  if(!aiDb||!aiUid)return;
+  aiChain=aiChain.then(function(){return aiDb.doc('data/users/'+aiUid+'/aimemory').set({notes:aiMem})}).catch(function(){});
+}
+function addMem(t){
+  t=(t||'').trim().slice(0,200);
+  if(!t||aiMem.indexOf(t)>-1||aiMem.length>=30)return;
+  aiMem.push(t);saveMem();renderAi();
+}
+function delMem(i){aiMem.splice(i,1);saveMem();renderAi()}
+function aiChip(i){var e=$('aiIn');e.value=AI_CHIPS[i][1];e.focus()}
+function fmtAi(t){return esc(t||'Thinking...').replace(/\[\[([unl]):(.+?)\]\]/g,'<b class="pt $1">$2</b>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>')}
+function aiErr(e){
+  var c=e&&e.code;
+  if(c==='not_granted')return 'The assistant was not allowed in this view. You can allow it from the page permissions menu.';
+  if(c==='rate_limited')return 'Too many requests. Wait a moment and try again.';
+  return 'The assistant could not answer just now. Please try again.';
+}
+function aiPrompt(q){
+  var v=aiVeh&&vehDocs[aiVeh]?vehDocs[aiVeh]:null;
+  var s='You are the AI assistant inside a workshop job card app, helping a mechanic named Dave R. Be practical and concise, in plain language. Do not invent part numbers, torque figures or specifications; if you are unsure, say so and suggest how to check. Mention safety checks where relevant. Keep answers to a few short paragraphs or a short list.\n\nWhat you know about this mechanic (follow these preferences):\n'+(aiMem.length?aiMem.map(function(n){return '- '+n}).join('\n'):'(nothing yet)');
+  if(v){
+    s+='\n\nVehicle selected: '+v.make+' '+v.model+' '+(v.year||'')+', registration '+v.reg+'. Customer: '+(v.customer||'unknown')+'.\nService history, oldest first:\n'+v.visits.slice(-8).map(function(x){return '- '+x.date+' '+x.type+': '+(x.complaint||'')+(x.findings?'. Findings: '+x.findings:'')+(x.work?'. Work: '+x.work:'')+(x.odo?' ('+x.odo+' km)':'')}).join('\n');
+    if(v.nextSvc)s+='\nNext maintenance scheduled: '+v.nextSvc.type+' by '+v.nextSvc.due+'.';
+  }
+  var act=jobs.filter(function(j){return j.mech===ME&&j.status!=='done'}).map(function(j){return '- '+j.reg+': '+j.title+' ('+j.status+')'});
+  if(act.length)s+='\n\nActive job cards for Dave:\n'+act.join('\n');
+  var pt=prTasks().map(prFact);
+  if(pt.length)s+='\n\nPriority tasks on the calendar (u=urgent, n=normal, l=low):\n'+pt.map(function(x){return '- '+x}).join('\n')+'\n'+PRN;
+  var hist=aiMsgs.slice(-10,-2).map(function(m){return (m.me?'Mechanic: ':'Assistant: ')+m.t}).join('\n');
+  if(hist)s+='\n\nConversation so far:\n'+hist;
+  return s+'\n\nThe mechanic now asks: '+q+'\n\nReply as the assistant.';
+}
+function aiSend(){
+  var inp=$('aiIn'),q=inp.value.trim();
+  if(!q||aiBusy)return;
+  if(!aiSample){note('The AI assistant is not available in this view.');return}
+  inp.value='';
+  aiMsgs.push({me:true,t:q});
+  var a={me:false,t:''};
+  aiMsgs.push(a);
+  aiBusy=true;renderAi();
+  aiSample(aiPrompt(q),{cache:false,onText:function(o){
+    a.t=o.text;
+    var el=document.getElementById('aiLast');
+    if(el){el.innerHTML=fmtAi(a.t);var bx=document.getElementById('aiBox');if(bx)bx.scrollTop=bx.scrollHeight}
+  }}).then(function(r){a.t=(r&&r.text)||a.t;aiBusy=false;renderAi()}).catch(function(e){aiBusy=false;a.t=aiErr(e);renderAi()});
+}
+function renderAi(){
+  var root=document.getElementById('aiRoot');
+  if(!root)return;
+  var pi=document.getElementById('aiIn'),pv=pi?pi.value:'',mi=document.getElementById('memIn'),mv=mi?mi.value:'';
+  var vo='<option value="">No vehicle selected</option>'+Object.keys(vehDocs).sort().map(function(k){var d=vehDocs[k];return '<option value="'+k+'"'+(k===aiVeh?' selected':'')+'>'+esc(d.reg+' \u00b7 '+d.make+' '+d.model)+'</option>'}).join('');
+  var last=aiMsgs.length-1;
+  var chat=aiMsgs.map(function(m,i){return '<div class="msg '+(m.me?'me':'them')+'"'+(i===last&&!m.me?' id="aiLast"':'')+'>'+(m.me?esc(m.t):fmtAi(m.t))+'</div>'}).join('')||'<div class="empty">Ask about a fault, a repair step or a customer message. Pick a vehicle and I will use its history.</div>';
+  var mem=aiMem.map(function(n,i){return '<div class="minicard"><span>'+esc(n)+'</span><button class="btn alt" style="margin:0;padding:2px 8px" onclick="delMem('+i+')">\u2715</button></div>'}).join('');
+  var ideas=AI_MEM_IDEAS.filter(function(x){return aiMem.indexOf(x)<0}).map(function(x,i){return '<button class="btn alt" style="margin:0 6px 6px 0" onclick="addMem(AI_MEM_IDEAS['+AI_MEM_IDEAS.indexOf(x)+'])">+ '+esc(x)+'</button>'}).join('');
+  root.innerHTML='<h2>AI assistant</h2><p class="small" style="margin:0 0 10px">Built on a shared foundation and tuned to you through the notes below.</p>'+
+   '<select class="fld" onchange="aiVeh=this.value">'+vo+'</select>'+
+   '<div style="margin-bottom:8px">'+AI_CHIPS.map(function(c,i){return '<button class="btn alt" style="margin:0 6px 6px 0" onclick="aiChip('+i+')">'+c[0]+'</button>'}).join('')+'</div>'+
+   '<div class="chat" id="aiBox" style="height:360px">'+chat+'</div>'+
+   '<div class="add"><input id="aiIn" placeholder="Ask the assistant" onkeydown="if(event.key===\'Enter\')aiSend()"><button class="btn alt" style="margin:0" onclick="dictate(this,$(\'aiIn\'))">\ud83c\udfa4</button><button class="btn" style="margin:0"'+(aiBusy?' disabled':'')+' onclick="aiSend()">Send</button></div>'+
+   '<details class="det" style="margin-top:14px"><summary style="cursor:pointer">What your assistant knows about you ('+aiMem.length+')</summary><p class="small" style="margin:6px 0">'+(aiDb&&aiUid?'Saved privately to you.':'Not saved across refreshes in this view.')+'</p>'+mem+'<div class="add"><input id="memIn" placeholder="Add a note, e.g. I prefer short answers" onkeydown="if(event.key===\'Enter\')addMem(this.value)"><button class="btn" style="margin:0" onclick="addMem($(\'memIn\').value)">Add</button></div><div style="margin-top:8px">'+ideas+'</div></details>';
+  var ni=document.getElementById('aiIn');if(ni&&pv){ni.value=pv}
+  var nm=document.getElementById('memIn');if(nm&&mv){nm.value=mv}
+  var bx=document.getElementById('aiBox');if(bx)bx.scrollTop=bx.scrollHeight;
+}
+function hm(ms){var m=Math.round(ms/60000);return Math.floor(m/60)+'h '+(m%60)+'m'}
+function repBars(rows,fmt){
+  var mx=Math.max.apply(null,rows.map(function(r){return r[1]}).concat([1]));
+  return rows.map(function(r){return '<div style="font-size:12px">'+esc(r[0])+' \u00b7 '+(fmt?fmt(r[1]):r[1])+'</div><div class="bar" style="width:'+Math.max(2,Math.round(r[1]/mx*100))+'%;height:10px;margin:3px 0 8px"></div>'}).join('')||'<div class="empty">No data yet.</div>';
+}
+function repStats(a){return '<div class="stats" style="margin:0 0 10px">'+a.map(function(s){return '<div class="stat"><div class="num" style="font-size:18px">'+s[1]+'</div><div class="label">'+s[0]+'</div></div>'}).join('')+'</div>'}
+function renderReports(){
+  var el=document.getElementById('repRoot');
+  if(!el)return;
+  var st={new:0,claimed:0,progress:0,waiting:0,done:0},wt=0,dn=0,dw=0;
+  jobs.forEach(function(j){st[j.status]=(st[j.status]||0)+1;if(j.status==='done'){dn++;dw+=j.work||0}wt+=waitMs(j)});
+  var bill=0,paid=0,out=0,od=0,ic={Draft:0,Sent:0,'Part paid':0,Paid:0,Overdue:0};
+  invs.forEach(function(v){var c=itot(v),s=ist(v);ic[s]++;paid+=c.pd;if(v.st!=='Draft'){bill+=c.t;out+=c.bal;if(s==='Overdue')od+=c.bal}});
+  var vk=Object.keys(vehDocs),visits=0,types={},makes={},parts={},mech={},due30=0,over=0,lab=0;
+  vk.forEach(function(k){
+    var d=vehDocs[k];
+    makes[d.make]=(makes[d.make]||0)+1;
+    if(d.nextSvc){if(d.nextSvc.due<today())over++;else if(d.nextSvc.due<=addDays(today(),30))due30++}
+    (d.visits||[]).forEach(function(x){
+      visits++;types[x.type]=(types[x.type]||0)+1;lab+=parseFloat(x.hours)||0;
+      if(x.mechanic){mech[x.mechanic]=mech[x.mechanic]||{n:0,h:0};mech[x.mechanic].n++;mech[x.mechanic].h+=parseFloat(x.hours)||0}
+      (x.parts||[]).forEach(function(p){parts[p.n]=(parts[p.n]||0)+(parseFloat(p.q)||1)});
+    });
+  });
+  var os=0,sup={},ot={Ordered:0,'Confirmed by supplier':0,'Out for delivery':0,Delivered:0};
+  orders.forEach(function(o){os+=parseInt(o.price.replace(/[^0-9]/g,''),10)||0;sup[o.supplier]=(sup[o.supplier]||0)+1;ot[o.status]++});
+  var msgs=0;
+  Object.keys(cthreads).forEach(function(k){cthreads[k].forEach(function(m){if(m.me)msgs++})});
+  var ret=jobs.filter(function(j){return j.veh&&j.veh.ret}).length,nw=jobs.filter(function(j){return j.veh&&!j.veh.ret}).length;
+  var pairs=function(o){return Object.keys(o).map(function(k){return [k,o[k]]}).sort(function(a,b){return b[1]-a[1]})};
+  var h='<h2 style="margin-top:20px">Live from your data</h2>';
+  h+=repStats([['Billed',money(bill)],['Collected',money(paid)],['Outstanding',money(out)],['Overdue',money(od)]]);
+  var nb=invs.filter(function(v){return v.st!=='Draft'}).length,late=jobs.filter(function(j){return j.job&&j.job.due&&j.job.due<today()&&j.status!=='done'}).length,rep2=vk.filter(function(k){return (vehDocs[k].visits||[]).length>1}).length,qp=quotes.filter(function(q){return q.st==='Pending'}),qd=quotes.filter(function(q){return q.st!=='Pending'}),qa=quotes.filter(function(q){return q.st==='Approved'}).length,oldest=0;
+  invs.forEach(function(v){if(ist(v)==='Overdue'&&v.due){var d=Math.floor((Date.now()-new Date(v.due).getTime())/864e5);if(d>oldest)oldest=d}});
+  h+='<div class="panel"><h2>Business health</h2>'+repStats([['Collection rate',bill?Math.round(paid/bill*100)+'%':'-'],['Average invoice',nb?money(bill/nb):'-'],['Oldest overdue',oldest?oldest+' days':'None'],['Jobs past promised date',late]])+repStats([['Quotes pending',qp.length+' \u00b7 '+money(qp.reduce(function(a,q){return a+q.amt},0))],['Quote approval rate',qd.length?Math.round(qa/qd.length*100)+'%':'-'],['Repeat vehicles',vk.length?Math.round(rep2/vk.length*100)+'%':'-']])+'</div>';
+  h+='<div class="panel"><h2>Jobs</h2>'+repStats([['Avg time per job',dn?hm(dw/dn):'-'],['Time waiting on parts',hm(wt)],['New vehicles',nw],['Returning vehicles',ret]])+repBars([['Unclaimed',st.new],['In progress',st.claimed+st.progress],['Waiting on parts',st.waiting],['Completed',st.done]])+'</div>';
+  h+='<div class="panel"><h2>Invoices by status</h2>'+repBars(Object.keys(ic).map(function(k){return [k,ic[k]]}))+'</div>';
+  h+='<div class="panel"><h2>Vehicle history database</h2>'+repStats([['Vehicles',vk.length],['Total visits',visits],['Labour hours',lab.toFixed(1)],['Maintenance overdue',over],['Due in 30 days',due30]])+'</div>';
+  h+='<div class="panel"><h2>Mechanics (from vehicle history)</h2>'+repBars(Object.keys(mech).map(function(k){return [k+' \u00b7 '+mech[k].h.toFixed(1)+' h',mech[k].n]}).sort(function(a,b){return b[1]-a[1]}),function(v){return v+(v===1?' job':' jobs')})+'</div>';
+  h+='<div class="panel"><h2>Parts orders</h2>'+repStats([['Orders placed',orders.length],['Spend',money(os)],['Delivered',ot.Delivered],['In transit',orders.length-ot.Delivered]])+repBars(pairs(sup),function(v){return v+(v===1?' order':' orders')})+'</div>';
+  h+='<div class="panel"><h2>Customers</h2>'+repStats([['Customers',custList().length],['Messages sent',msgs],['Reminders due',over+due30]])+'</div>';
+  el.innerHTML=h;
+}
+function jobOpts(){
+  var l=jobs.filter(function(j){return j.mech===ME&&j.status!=='done'});
+  return l.map(function(j){return '<option value="'+j.id+'">'+esc(j.reg)+' \u00b7 '+esc(j.title)+'</option>'}).join('')+'<option value="0">No job (workshop stock)</option>';
+}
+function jobOrders(j){
+  var l=orders.filter(function(o){return o.jobId===j.id});
+  return l.length?'<p style="margin-top:6px">'+l.map(function(o){return '\ud83d\udce6 '+esc(o.name)+' \u00b7 '+o.status}).join('<br>')+'</p>':'';
+}
+function openOrder(kind,i){
+  var it=(kind===0?brandCatalogue:externalShops[activeShop].items)[i];
+  var sup=kind===0?'Brand supplier':externalShops[activeShop].n;
+  pending={name:it.n,price:it.p,supplier:sup};
+  $('sheet').innerHTML='<h4>Confirm order</h4><p style="color:var(--muted);font-size:12px">'+esc(sup)+'</p><div class="det"><h5>Part</h5><p>'+esc(it.n)+'</p><h5>Price</h5><p>'+it.p+'</p><h5>For job</h5><select id="orderJob" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);font-size:13px">'+jobOpts()+'</select></div><button class="btn ok" onclick="confirmOrder()">Confirm order</button><button class="btn alt" onclick="closeJob()">Cancel</button>';
+  $('modal').classList.add('open');
+}
+function confirmOrder(){
+  var p=pending,jid=parseInt(($('orderJob')||{}).value||'0',10);
+  $('sheet').innerHTML='<h4>Placing order\u2026</h4><p style="color:var(--muted);font-size:12px">Sending your invoice and confirming with '+esc(p.supplier)+'</p><div class="bar" style="width:60%"></div>';
+  setTimeout(function(){
+    var sub=parseInt(p.price.replace(/[^0-9]/g,''),10),vat=sub*0.15;
+    var o={id:oid++,name:p.name,price:p.price,supplier:p.supplier,jobId:jid,status:'Ordered',time:new Date().toTimeString().slice(0,5)};
+    orders.unshift(o);
+    var lj=jid?find(jid):null;
+    if(lj&&lj.parts)lj.parts.push(o.name);
+    render();
+    $('sheet').innerHTML='<h4>Order confirmed \u2713</h4><p style="color:var(--muted);font-size:12px">Invoice sent \u00b7 Order #'+o.id+' \u00b7 '+o.time+'</p><div class="det"><h5>Invoice</h5><p>'+esc(o.name)+' \u00b7 '+esc(o.supplier)+'</p><p>Subtotal: '+money(sub)+'</p><p>VAT (15%): '+money(vat)+'</p><p><b>Total: '+money(sub+vat)+'</b></p></div><button class="btn" onclick="closeJob();partsView=\'tracking\';renderParts()">Track order</button><button class="btn alt" onclick="closeJob()">Close</button>';
+    renderParts();
+    resumed[o.id]=1;[6000,12000,18000].forEach(function(t){setTimeout(function(){advanceOrder(o.id)},t)});
+  },1600);
+}
+function advanceOrder(id){
+  var o=orders.filter(function(x){return x.id===id})[0];if(!o)return;
+  var i=STEPS.indexOf(o.status);
+  if(i<STEPS.length-1)o.status=STEPS[i+1];
+  render();
+  renderParts();
+}
+function orderCard(o){
+  var i=STEPS.indexOf(o.status);
+  return '<div class="card '+(i===3?'done':'progress')+'"><h4>'+esc(o.name)+'</h4><p>'+esc(o.supplier)+' \u00b7 '+o.price+' \u00b7 Order #'+o.id+'</p><div class="bar" style="width:'+((i+1)/STEPS.length*100)+'%;background:var(--'+(i===3?'green':'blue')+')"></div><p>'+o.status+'</p></div>';
+}
+function renderOrderWidgets(){
+  var h=orders.length?('<div class="cols"><div class="col">'+orders.map(orderCard).join('')+'</div></div>'):'<div class="empty">No parts orders yet.</div>';
+  var a=document.getElementById('mgrOrders'),b=document.getElementById('myOrders');
+  if(a)a.innerHTML=h;
+  if(b)b.innerHTML=h;
+}
+function tracking(){
+  if(!orders.length)return partsBack()+'<div class="empty">No orders placed yet.</div>';
+  return partsBack()+'<h2 style="margin-top:12px">Order tracking</h2><div class="cols"><div class="col">'+orders.map(function(o){
+    var i=STEPS.indexOf(o.status);
+    return '<div class="card '+(i===3?'done':'progress')+'"><h4>'+esc(o.name)+'</h4><p>'+esc(o.supplier)+' \u00b7 '+o.price+' \u00b7 Order #'+o.id+'</p><div class="bar" style="width:'+((i+1)/STEPS.length*100)+'%;background:var(--'+(i===3?'green':'blue')+')"></div><p>'+o.status+'</p></div>';
+  }).join('')+'</div></div>';
+}
+function renderParts(){
+  var h='';
+  if(partsView==='home')h=partsHome();
+  else if(partsView==='brand')h=catalogue('Brand supplier catalogue',brandCatalogue);
+  else if(partsView==='tracking')h=tracking();
+  else if(partsView==='inventory'){h=invView();setTimeout(stockList,0)}
+  else if(partsView==='external'&&activeShop===null){
+    h=partsBack()+'<h2 style="margin-top:12px">External suppliers</h2><div class="cols"><div class="col">'+externalShops.map(function(s,i){return '<div class="card"><h4>'+esc(s.n)+'</h4><p>'+s.items.length+' parts listed</p><button class="btn" onclick="activeShop='+i+';renderParts()">View shop</button></div>'}).join('')+'</div></div>';
+  } else if(partsView==='external'){
+    var shop=externalShops[activeShop];
+    h='<button class="btn alt" onclick="activeShop=null;renderParts()">\u2190 Back to suppliers</button><h2 style="margin-top:12px">'+esc(shop.n)+'</h2><div class="cols"><div class="col">'+shop.items.map(function(it,i){return '<div class="card"><h4>'+esc(it.n)+'</h4><p>'+it.p+'</p><button class="btn" onclick="openOrder(1,'+i+')">Order</button></div>'}).join('')+'</div></div>';
+  }
+  $('partsRoot').innerHTML=h;
+  renderOrderWidgets();
+}
+var specs=[
+ {n:'Anele M.',r:'Auto electrician',on:true},
+ {n:'Pieter V.',r:'Gearbox & transmission',on:true},
+ {n:'Fatima K.',r:'Diagnostics & ECU',on:false},
+ {n:'Sipho N.',r:'Panel & paint',on:true}
+],threads={0:[{me:false,t:'Morning Dave, send me the fault codes and I will take a look.',h:'08:41'}]},activeSpec=null;
+var replies=['Thanks, got it. Give me a few minutes to check.','Can you send a photo of the part?','That sounds like a wiring issue. Check the connector first.','Noted. I will come through to the workshop after lunch.'];
+function nowT(){return new Date().toTimeString().slice(0,5)}
+function bubble(m){
+  return '<div class="msg '+(m.me?'me':'them')+'">'+(m.share&&m.share.length?'<div class="jobchip">\ud83d\udccb '+m.share.map(esc).join('<br>')+'</div><br>':'')+(m.photo?'<div class="tile">\ud83d\udcf7</div>':'')+(m.t?esc(m.t):'')+'<small>'+m.h+'</small></div>';
+}
+function openSpec(i){activeSpec=i;renderSpec()}
+function push(m){
+  var k=activeSpec;
+  (threads[k]=threads[k]||[]).push(m);
+  renderSpec();
+  if(specs[k].on)setTimeout(function(){
+    threads[k].push({me:false,t:replies[Math.floor(Math.random()*replies.length)],h:nowT()});
+    if(activeSpec===k)renderSpec();
+  },1500);
+}
+function toggleShare(){
+  var sj=document.getElementById('chatJob'),b=document.getElementById('shareOpts');
+  if(sj&&b)b.style.display=sj.value!=='0'?'block':'none';
+}
+function clearShare(){
+  var s=document.getElementById('chatJob');
+  if(s)s.value='0';
+  document.querySelectorAll('#shareOpts input').forEach(function(x){x.checked=false});
+  toggleShare();
+}
+function shareLines(j){
+  if(!j)return [];
+  var on=[].slice.call(document.querySelectorAll('#shareOpts input:checked')).map(function(x){return x.value}),L=[];
+  if(on.indexOf('veh')>-1)L.push(j.reg);
+  if(on.indexOf('desc')>-1)L.push('Job: '+j.title);
+  if(on.indexOf('chk')>-1)L.push('Checklist: '+(j.chk||[]).filter(Boolean).length+'/'+CH.length+' done');
+  if(on.indexOf('parts')>-1)L.push('Parts: '+((j.parts&&j.parts.length)?j.parts.join(', '):'none'));
+  if(on.indexOf('ph')>-1)L.push('Photos: '+(j.photos||0));
+  if(on.indexOf('note')>-1)L.push('Notes: '+(j.note||'none'));
+  return L;
+}
+function sendMsg(){
+  var inp=$('chatIn'),t=inp.value.trim();
+  if(!t)return;
+  var jid=parseInt($('chatJob').value,10),j=jid?find(jid):null;
+  inp.value='';
+  var sl=shareLines(j);clearShare();push({me:true,t:t,h:nowT(),share:sl});
+}
+function sendPhoto(){push({me:true,t:'',photo:true,h:nowT()})}
+function renderSpec(){
+  var pi=document.getElementById('chatIn'),pv=pi?pi.value:'',h='';
+  var pj=document.getElementById('chatJob'),pjv=pj?pj.value:'0',pc=[].slice.call(document.querySelectorAll('#shareOpts input:checked')).map(function(x){return x.value});
+  if(activeSpec===null){
+    h='<h2>Specialists</h2><div class="cols"><div class="col">'+specs.map(function(s,i){
+      var th=threads[i]||[],last=th.length?(th[th.length-1].t||'Photo'):'No messages yet';
+      return '<div class="card" style="cursor:pointer" onclick="openSpec('+i+')"><h4><span style="color:'+(s.on?'var(--green)':'var(--muted)')+'">\u25cf</span> '+esc(s.n)+'</h4><p>'+esc(s.r)+' \u00b7 '+(s.on?'Online':'Offline')+'</p><p style="margin-top:4px">'+esc(last.slice(0,60))+'</p></div>';
+    }).join('')+'</div></div>';
+  } else {
+    var s=specs[activeSpec],th=threads[activeSpec]||[];
+    var opts='<option value="0">No job attached</option>'+jobs.filter(function(j){return j.mech===ME&&j.status!=='done'}).map(function(j){return '<option value="'+j.id+'">'+esc(j.reg)+'</option>'}).join('');
+    h='<button class="btn alt" onclick="activeSpec=null;renderSpec()">\u2190 Back</button><h2 style="margin-top:12px">'+esc(s.n)+' \u00b7 '+esc(s.r)+'</h2>'+(s.on?'':'<p class="small" style="margin:0 0 8px">Offline. They will see your message when they are back.</p>')+'<div class="chat" id="chatBox">'+(th.map(bubble).join('')||'<div class="empty">Start the conversation.</div>')+'</div><div class="add"><select id="chatJob" onchange="toggleShare()" style="flex:1;padding:9px;border-radius:8px;border:1px solid var(--line);font-size:13px">'+opts+'</select><button class="btn alt" style="margin:0" onclick="sendPhoto()">\ud83d\udcf7 Photo</button></div><div id="shareOpts" class="det" style="display:none;margin:0 0 8px"><h5 style="margin:0 0 4px">Share only what you choose</h5><label style="display:inline-block;margin-right:10px"><input type="checkbox" value="veh"> Vehicle reg</label><label style="display:inline-block;margin-right:10px"><input type="checkbox" value="desc"> Job description</label><label style="display:inline-block;margin-right:10px"><input type="checkbox" value="chk"> Checklist progress</label><label style="display:inline-block;margin-right:10px"><input type="checkbox" value="parts"> Parts</label><label style="display:inline-block;margin-right:10px"><input type="checkbox" value="ph"> Photo count</label><label style="display:inline-block;margin-right:10px"><input type="checkbox" value="note"> Notes</label></div><div class="add"><input id="chatIn" placeholder="Type a message" onkeydown="if(event.key===\'Enter\')sendMsg()"><button class="btn" style="margin:0" onclick="sendMsg()">Send</button></div>';
+  }
+  $('specRoot').innerHTML=h;
+  var c=document.getElementById('chatBox');if(c)c.scrollTop=c.scrollHeight;
+  var ni=document.getElementById('chatIn');if(ni&&pv){ni.value=pv;ni.focus()}
+  var cj=document.getElementById('chatJob');if(cj&&pjv)cj.value=pjv;
+  document.querySelectorAll('#shareOpts input').forEach(function(x){x.checked=pc.indexOf(x.value)>-1});
+  toggleShare();
+}
+function render(){
+  renderParts();renderRem();renderCal();
+  $('stats').innerHTML=[['Unclaimed',by(['new']).length],['In progress',by(['claimed','progress']).length],['Waiting parts',by(['waiting']).length],['Done today',by(['done']).length]].map(function(s){return '<div class="stat"><div class="num">'+s[1]+'</div><div class="label">'+s[0]+'</div></div>'}).join('');
+  $('board').innerHTML=col('Unclaimed',by(['new']))+col('In progress',by(['claimed','progress']))+col('Waiting on parts',by(['waiting']))+col('Completed',by(['done']));
+  var p=by(['new']);
+  $('poolList').innerHTML=p.map(function(j){return '<div class="card"><h4>'+esc(j.reg)+'</h4><p>'+esc(j.title)+'</p><button class="btn" onclick="act('+j.id+',\'claim\')">Claim</button>'+((curUser&&curUser.role==='manager')?'<div class="asg"><select id="ap'+j.id+'">'+mechOpts('')+'</select><button class="btn alt" style="margin:0" onclick="assignJob('+j.id+',\'ap\')">Assign</button></div>':'')+'</div>'}).join('')||'<div class="empty">No unclaimed jobs right now.</div>';
+  var m=jobs.filter(function(j){return j.mech===ME&&j.status!=='done'});
+  var md=jobs.filter(function(j){return j.mech===ME&&j.status==='done'});
+  $('mineList').innerHTML=m.map(myCard).join('')||'<div class="empty">No active jobs. Claim one from the Job Pool.</div>';
+  $('mineDone').innerHTML=md.map(function(j){return '<details class="minicard" style="display:block"><summary style="cursor:pointer;display:flex;justify-content:space-between;gap:8px"><span>'+esc(j.reg)+'</span><b>'+fmt(j.work)+'</b></summary><p style="margin-top:6px">'+esc(j.summary||'No summary')+'</p><button class="btn" style="margin:6px 0 0" onclick="viewJob('+j.id+')">View full job card</button></details>'}).join('')||'<div class="empty">None yet today.</div>';
+  tick();
+}
+function sumry(){
+  var mine=jobs.filter(function(j){return j.mech===ME}),dn=mine.filter(function(j){return j.status==='done'}),w=0,p=0,d=0;
+  mine.forEach(function(j){w+=workMs(j);p+=waitMs(j)});
+  dn.forEach(function(j){d+=j.work});
+  var sh=function(ms){return fmt(ms).replace(/ \d+s$/,'')};
+  $('mySummary').innerHTML=[['Jobs done',dn.length],['Work time',sh(w)],['Waiting on parts',sh(p)],['Avg per job',dn.length?sh(d/dn.length):'–']].map(function(s){return '<div class="stat"><div class="num">'+s[1]+'</div><div class="label">'+s[0]+'</div></div>'}).join('');
+}
+function tick(){
+  sumry();
+  jobs.forEach(function(j){if(j.review&&j.form)totals(j.id)});
+  decorateMics();
+  document.querySelectorAll('[data-t]').forEach(function(e){var j=find(+e.getAttribute('data-t'));if(j)e.textContent=fmt(workMs(j))});
+  document.querySelectorAll('[data-w]').forEach(function(e){var j=find(+e.getAttribute('data-w'));if(j)e.textContent=fmt(waitMs(j))});
+}
+renderSpec();renderBilling();try{if(localStorage.getItem('jcFold')==='1')document.body.classList.add('fold')}catch(e){}
+vehFilterOpts();renderVeh();renderCust();startDb();renderAi();startAi();renderReports();render();setInterval(tick,1000);
+</script>
+<script>
+(function(){
+var list=null,lsel=null,lbtn=null,act=-1,sched=0;
+function lab(s){var o=s.options[s.selectedIndex];return o?o.text:''}
+function sync(s){var b=s._ddb;if(!b)return;b.firstChild.textContent=lab(s);b.classList.toggle('phd',s.value===''&&s.selectedIndex<=0&&s.options.length>0&&/\u2026|^select|^choose|^any|^no /i.test(lab(s)));b.disabled=s.disabled}
+function enhance(s){
+  if(s.dataset.dd||s.multiple||s.size>1)return;s.dataset.dd='1';
+  var cs=getComputedStyle(s),pf=s.parentNode&&getComputedStyle(s.parentNode).display.indexOf('flex')>-1;
+  var w=document.createElement('div');w.className='dd';
+  if(pf){w.style.flex=cs.flex==='0 1 auto'?'1 1 0':cs.flex;w.style.width='auto'}
+  var b=document.createElement('button');b.type='button';b.className='dd-btn';b.setAttribute('aria-haspopup','listbox');b.setAttribute('aria-expanded','false');b.appendChild(document.createElement('span')).className='dd-t';
+  w.appendChild(b);s.parentNode.insertBefore(w,s.nextSibling);s.classList.add('dd-native');s._ddb=b;b._dds=s;sync(s);
+  b.addEventListener('click',function(){list&&lbtn===b?close():open(s,b)});
+  b.addEventListener('keydown',function(e){if(e.key==='ArrowDown'||e.key==='ArrowUp'||e.key==='Enter'||e.key===' '){e.preventDefault();open(s,b)}});
+}
+function open(s,b){
+  close(true);if(s.disabled)return;
+  var l=document.createElement('div');l.className='dd-list';l.tabIndex=-1;l.setAttribute('role','listbox');
+  Array.prototype.forEach.call(s.options,function(o,i){var d=document.createElement('div');d.className='dd-o'+(i===s.selectedIndex?' sel':'')+(o.value===''&&i===0?' phd':'')+(o.disabled?' dis':'');d.textContent=o.text;d.dataset.i=i;d.setAttribute('role','option');
+    d.onmouseenter=function(){hl(i)};d.onclick=function(){if(!o.disabled)pick(i)};l.appendChild(d)});
+  document.body.appendChild(l);
+  var r=b.getBoundingClientRect(),below=innerHeight-r.bottom-12,above=r.top-12,up=below<200&&above>below;
+  l.style.left=r.left+'px';l.style.width=Math.max(r.width,150)+'px';l.style.maxHeight=Math.min(280,Math.max(120,up?above:below))+'px';
+  if(up){l.classList.add('up');l.style.bottom=(innerHeight-r.top+6)+'px'}else l.style.top=(r.bottom+6)+'px';
+  list=l;lsel=s;lbtn=b;act=s.selectedIndex;b.setAttribute('aria-expanded','true');
+  requestAnimationFrame(function(){l.classList.add('open')});hl(act,true);l.focus({preventScroll:true});
+  l.addEventListener('keydown',function(e){
+    if(e.key==='Escape'){e.preventDefault();var bb=lbtn;close();bb&&bb.focus()}
+    else if(e.key==='ArrowDown'){e.preventDefault();hl(Math.min(s.options.length-1,act+1),true)}
+    else if(e.key==='ArrowUp'){e.preventDefault();hl(Math.max(0,act-1),true)}
+    else if(e.key==='Enter'||e.key===' '){e.preventDefault();if(act>-1)pick(act)}
+    else if(e.key==='Tab')close()});
+}
+function hl(i,sc){act=i;if(!list)return;Array.prototype.forEach.call(list.children,function(c,k){c.classList.toggle('act',k===i);if(sc&&k===i)c.scrollIntoView({block:'nearest'})})}
+function pick(i){var s=lsel,b=lbtn;s.selectedIndex=i;close();s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}));sync(s);b&&b.focus()}
+function close(now){if(!list)return;var l=list;if(lbtn)lbtn.setAttribute('aria-expanded','false');list=lsel=lbtn=null;l.classList.remove('open');if(now)l.remove();else setTimeout(function(){l.remove()},170)}
+document.addEventListener('mousedown',function(e){if(list&&!list.contains(e.target)&&!(lbtn&&lbtn.contains(e.target)))close()});
+window.addEventListener('resize',function(){close(true)});
+window.addEventListener('scroll',function(e){if(list&&!list.contains(e.target))close(true)},true);
+function scan(){document.querySelectorAll('select:not([data-dd])').forEach(enhance)}
+new MutationObserver(function(){if(!sched){sched=1;requestAnimationFrame(function(){sched=0;scan()})}}).observe(document.body,{childList:true,subtree:true});
+setInterval(function(){document.querySelectorAll('select.dd-native').forEach(sync);if(lsel&&!document.body.contains(lsel))close(true)},400);
+scan();
+})();
+</script>
+</body>
+</html>
